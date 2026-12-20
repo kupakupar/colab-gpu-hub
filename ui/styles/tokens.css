@@ -1,0 +1,147 @@
+/* ==========================================================================
+   Colab GPU Hub — Single Source Design Tokens (Apple HIG + Host Theme Bridge)
+   Zero duplicated light/dark blocks via native CSS light-dark().
+   ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  /* 1. Typography & Optical Tracking */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "Noto Sans SC", "PingFang SC", "Segoe UI Variable Text", "Segoe UI",
+    "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, "Cascadia Mono", "Consolas",
+    "Noto Sans SC", monospace;
+
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-lg: 15px;
+  --text-kpi: 22px;
+
+  --leading-tight: 1.2;
+  --leading-snug: 1.38;
+  --leading-normal: 1.52;
+
+  --track-kpi: -0.024em;
+  --track-heading: -0.014em;
+  --track-body: 0;
+  --track-caption: 0.005em;
+
+  /* 2. 8pt Spacing Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  /* 3. Concentric Border Radii (Panel 16 -> Group 12 -> Control 8 -> Micro 6) */
+  --radius-panel: 16px;
+  --radius-group: 12px;
+  --radius-control: 8px;
+  --radius-micro: 6px;
+  --radius-pill: 999px;
+
+  /* 4. Minimum Accessible Hit Targets */
+  --hit-desktop: 28px;
+  --hit-touch: 44px;
+
+  /* 5. Neutral Grayscale Surfaces (Host theme variables prioritized -> Apple HIG) */
+  --surface-canvas: var(--color-background-primary, light-dark(#f5f5f7, #0a0a0c));
+  --surface-elevated: var(--color-background-secondary, light-dark(#ffffff, #1c1c1e));
+  --surface-grouped: var(--color-background-tertiary, light-dark(#efeff4, #2c2c2e));
+  --surface-hover: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.06));
+  --surface-active: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.11));
+  --surface-input: light-dark(#ffffff, #141416);
+  --surface-code: light-dark(#151518, #0e0e11);
+  --text-code: light-dark(#f5f5f7, #ebebf0);
+
+  /* 6. Translucent Glass Layer (Floating control bar & toast only) */
+  --glass-bg: light-dark(rgba(245, 245, 247, 0.80), rgba(20, 20, 22, 0.80));
+  --glass-bg-card: light-dark(rgba(255, 255, 255, 0.86), rgba(32, 32, 36, 0.86));
+  --glass-bg-solid: light-dark(#ffffff, #1c1c1e);
+  --glass-border: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.12));
+  --glass-highlight: light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.07));
+  --glass-blur: saturate(180%) blur(20px);
+
+  /* 7. Ink Hierarchy (WCAG AA >= 4.5:1 on both canvas & grouped surfaces) */
+  --ink-primary: var(--color-text-primary, light-dark(#1d1d1f, #f5f5f7));
+  --ink-secondary: var(--color-text-secondary, light-dark(#424245, #c7c7cc));
+  --ink-tertiary: var(--color-text-tertiary, light-dark(#56565c, #9a9aa2));
+  --ink-on-accent: #ffffff;
+
+  /* 8. Hairlines */
+  --hairline: var(--color-border-primary, light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.10)));
+  --hairline-strong: var(--color-border-secondary, light-dark(rgba(0, 0, 0, 0.16), rgba(255, 255, 255, 0.19)));
+
+  /* 9. Single Primary Accent (Apple Blue) */
+  --accent: light-dark(#0071e3, #2997ff);
+  --accent-hover: light-dark(#0066cc, #47a6ff);
+  --accent-ink: light-dark(#0062c4, #66b5ff);
+  --accent-soft: light-dark(rgba(0, 113, 227, 0.10), rgba(41, 151, 255, 0.18));
+  --accent-border: light-dark(rgba(0, 113, 227, 0.40), rgba(41, 151, 255, 0.48));
+  --focus-ring: light-dark(rgba(0, 113, 227, 0.34), rgba(41, 151, 255, 0.42));
+
+  /* 10. Restrained Semantic Status Palette (Status & Safety Feedback Only) */
+  --status-green: light-dark(#146c43, #32d77b);
+  --status-green-bg: light-dark(rgba(20, 108, 67, 0.10), rgba(50, 215, 123, 0.14));
+  --status-green-border: light-dark(rgba(20, 108, 67, 0.30), rgba(50, 215, 123, 0.34));
+  --status-green-solid: light-dark(#197d4f, #228a4f);
+
+  --status-amber: light-dark(#8f4f00, #ffbe3b);
+  --status-amber-bg: light-dark(rgba(168, 94, 0, 0.11), rgba(255, 190, 59, 0.15));
+  --status-amber-border: light-dark(rgba(168, 94, 0, 0.35), rgba(255, 190, 59, 0.38));
+  --status-amber-solid: light-dark(#a85e00, #b87400);
+
+  --status-red: light-dark(#c0211a, #ff6961);
+  --status-red-bg: light-dark(rgba(192, 33, 26, 0.10), rgba(255, 105, 97, 0.15));
+  --status-red-border: light-dark(rgba(192, 33, 26, 0.35), rgba(255, 105, 97, 0.40));
+  --status-red-solid: light-dark(#cc2922, #c9342b);
+
+  /* 11. Subtle Low-Presence Elevation Shadows */
+  --shadow-panel: light-dark(
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 1px 2px rgba(0, 0, 0, 0.36)
+  );
+  --shadow-selected: light-dark(
+    0 4px 16px rgba(0, 113, 227, 0.12),
+    0 6px 20px rgba(41, 151, 255, 0.18)
+  );
+  --shadow-floating: light-dark(
+    0 10px 30px rgba(0, 0, 0, 0.14),
+    0 12px 36px rgba(0, 0, 0, 0.56)
+  );
+  --shadow-indicator: light-dark(
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 1px 3px rgba(0, 0, 0, 0.45)
+  );
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* System Accessibility Preferences */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-bg: var(--glass-bg-solid);
+    --glass-bg-card: var(--glass-bg-solid);
+    --glass-blur: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --ink-secondary: light-dark(#1d1d1f, #ebebf0);
+    --ink-tertiary: light-dark(#323236, #c7c7cc);
+    --hairline: light-dark(rgba(0, 0, 0, 0.24), rgba(255, 255, 255, 0.26));
+    --hairline-strong: light-dark(rgba(0, 0, 0, 0.46), rgba(255, 255, 255, 0.48));
+    --accent: light-dark(#0051a8, #5cb3ff);
+    --accent-ink: light-dark(#00448f, #7cc4ff);
+  }
+}

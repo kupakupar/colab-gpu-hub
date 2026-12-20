@@ -1,0 +1,41 @@
+{
+  "name": "colab-gpu-hub",
+  "version": "1.1.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Visual multi-GPU Colab sniper, keep-alive card locker, 24h auto-relay, and cross-AI GPU task dispatch hub (Antigravity MCP App + Codex + Claude Code + Web UI).",
+  "keywords": [
+    "google-colab",
+    "gpu",
+    "mcp",
+    "antigravity",
+    "codex",
+    "claude-code",
+    "ai-agents",
+    "machine-learning"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "colab-hub": "./src/cli.mjs"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "node src/cli.mjs web",
+    "config": "node src/cli.mjs config",
+    "build": "node build.mjs",
+    "deploy": "node build.mjs --deploy",
+    "verify": "node --test scripts/verify.mjs",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "reload": "node src/cli.mjs reload"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

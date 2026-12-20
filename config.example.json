@@ -1,0 +1,36 @@
+{
+  "host": "127.0.0.1",
+  "port": 47920,
+  "dataDir": "",
+  "colabBin": "",
+  "pluginDir": "",
+  "sourceAi": "Antigravity",
+  "theme": "auto",
+  "supervisorIntervalMs": 30000,
+  "defaultQueue": [
+    "G4",
+    "H100",
+    "A100_HM"
+  ],
+  "defaultSessionPrefix": "gpu-hub",
+  "sniper": {
+    "intervalSec": 25,
+    "maxRounds": 30,
+    "autoLock": true,
+    "lockMaxHours": 8,
+    "lockMaxCu": 120
+  },
+  "lock": {
+    "heartbeatIntervalSec": 120,
+    "autoRegrab": false,
+    "autoRelay": false,
+    "relayLeadHours": 1.5
+  },
+  "tasks": {
+    "defaultWorkdir": "/content",
+    "defaultPollMode": "download"
+  },
+  "notifications": {
+    "desktop": true
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "colab-gpu-hub",
+  "displayName": "Colab GPU 抢卡与调度台",
+  "version": "1.1.0",
+  "description": "可视化 Colab 多卡规格对比与优先级循环抢卡（G4/H100/A100/L4/T4/TPU）、抢到后保活锁卡防误停与 CU 安全阀，以及跨本机 AI（Antigravity / Codex / Claude Code / CLI）任务派发实时看板。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 Colab GPU 抢卡台查看各显卡规格并启动多卡抢占",
+    "锁住当前在线的 Colab GPU 实例并设置 8 小时 / 120 CU 安全阀",
+    "查看当前所有本机 AI（含 Codex）派发到云端 GPU 的运行任务与日志"
+  ]
+}

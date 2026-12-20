@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+set -eu
+DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+NODE_BIN="${COLAB_HUB_NODE_EXE:-node}"
+exec "$NODE_BIN" "$DIR/src/cli.mjs" "$@"

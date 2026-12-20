@@ -1,0 +1,6 @@
+node_modules/
+dist/
+体检报告/
+.env
+config.json
+.colab-gpu-hub/

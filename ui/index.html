@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Colab GPU Hub · 多卡抢占与跨 AI 调度台</title>
+  <link rel="icon" href="__LOGO_DATA_URI__" />
+  <style>
+/*__INLINE_CSS__*/
+  </style>
+</head>
+<body>
+  <div class="hub-chrome">
+    <div class="hub-chrome-inner">
+      <header class="topbar">
+        <div class="brand">
+          <img class="brand-logo" src="__LOGO_DATA_URI__" alt="Colab GPU Hub" />
+          <div class="brand-text">
+            <div class="brand-title">Colab GPU Hub</div>
+            <div class="brand-sub" id="conn-badge">正在连接本地后台服务...</div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button id="btn-copy-ai-prompt" type="button" class="btn btn-primary btn-sm" title="一键复制免配置接入文案，直接粘贴给 Codex 或其它 AI 即可连云端">
+            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.4"/><path d="M3.5 10.5H3a1.2 1.2 0 0 1-1.2-1.2V3A1.2 1.2 0 0 1 3 1.8h6.3A1.2 1.2 0 0 1 10.5 3v.5"/></svg>
+            <span>复制 AI 接入文案</span>
+          </button>
+          <button id="btn-open-web" type="button" class="btn btn-ghost btn-sm" title="在独立浏览器打开同一控制台">独立网页版</button>
+          <button id="btn-refresh" type="button" class="btn btn-secondary btn-sm" title="立即同步云端算力余额与显卡状态（快捷键 R）">刷新实况</button>
+          <button id="btn-reload-page" type="button" class="btn btn-ghost btn-sm" title="重新加载前端页面以获取最新界面与样式">
+            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.4-3.5"/><path d="M13.2 2.8v2.7h-2.7"/></svg>
+            <span>刷新页面</span>
+          </button>
+        </div>
+      </header>
+
+      <nav id="main-tabs" class="tabs" role="tablist" aria-label="功能分区">
+        <div class="tab-indicator-wrap" aria-hidden="true"><div class="tab-indicator"></div></div>
+        <button id="tab-snipe" type="button" class="tab active" data-tab="snipe" role="tab" aria-selected="true" aria-controls="panel-snipe">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.2 1.8 3.5 9h4.2l-.9 5.2L12.5 7H8.3l.9-5.2Z"/></svg>
+          <span>多卡抢占</span>
+        </button>
+        <button id="tab-sessions" type="button" class="tab" data-tab="sessions" role="tab" aria-selected="false" aria-controls="panel-sessions">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="6.8" rx="1.8"/><path d="M5.4 7V5a2.6 2.6 0 0 1 5.2 0v2"/></svg>
+          <span>在线显卡</span>
+          <span class="pill" id="badge-sessions">0</span>
+        </button>
+        <button id="tab-tasks" type="button" class="tab" data-tab="tasks" role="tab" aria-selected="false" aria-controls="panel-tasks">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="2.8" width="11.6" height="10.4" rx="2"/><path d="m5 6.8 2 1.6-2 1.6M8.5 10h2.6"/></svg>
+          <span>AI 任务看板</span>
+          <span class="pill" id="badge-tasks">0</span>
+        </button>
+        <button id="tab-connect" type="button" class="tab" data-tab="connect" role="tab" aria-selected="false" aria-controls="panel-connect">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.4 9.6 9.6 6.4M7.2 4.4l1.1-1.1a2.6 2.6 0 0 1 3.7 3.7l-1.1 1.1M8.8 11.6l-1.1 1.1a2.6 2.6 0 0 1-3.7-3.7l1.1-1.1"/></svg>
+          <span>跨 AI 接入</span>
+        </button>
+        <button id="tab-settings" type="button" class="tab" data-tab="settings" role="tab" aria-selected="false" aria-controls="panel-settings">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/><circle cx="5.5" cy="4.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="10.5" cy="8" r="1.3" fill="currentColor" stroke="none"/><circle cx="6.8" cy="11.5" r="1.3" fill="currentColor" stroke="none"/></svg>
+          <span>配置</span>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <div id="app" class="hub-root">
+    <div id="conn-banner" class="stale-banner hidden" role="alert">
+      <span id="conn-banner-text">本地后台连接暂时中断，正在自动重连...</span>
+      <button id="btn-retry-conn" type="button" class="btn btn-secondary btn-sm">立即重连</button>
+    </div>
+
+    <div id="ui-update-banner" class="stale-banner hidden" role="status">
+      <span id="ui-update-banner-text">检测到新版前端界面已部署，刷新页面即可立即生效（不影响在线锁卡）。</span>
+      <button id="btn-apply-ui-update" type="button" class="btn btn-primary btn-sm">立即刷新页面</button>
+    </div>
+
+    <div id="stale-banner" class="stale-banner hidden" role="status">
+      <span id="stale-banner-text">检测到本地插件版本已更新，当前后台服务仍在运行旧版（热重载可无损保留全部锁卡与心跳）。</span>
+      <button id="btn-reload-daemon" type="button" class="btn btn-warn btn-sm">无损热重载</button>
+    </div>
+
+    <section class="kpi-grid" aria-label="实时算力与调度概览">
+      <button type="button" class="kpi-card kpi-interactive" id="kpi-card-balance" data-jump="sessions" title="点击查看当前计费的在线显卡">
+        <div class="kpi-label">CU 算力余额</div>
+        <div class="kpi-value" id="kpi-balance">--</div>
+        <div class="kpi-meta" id="kpi-rate">正在获取算力余额...</div>
+      </button>
+      <button type="button" class="kpi-card kpi-interactive" id="kpi-card-sessions" data-jump="sessions" title="点击前往在线显卡与锁卡中心">
+        <div class="kpi-label">在线 / 已锁显卡</div>
+        <div class="kpi-value" id="kpi-sessions">--</div>
+        <div class="kpi-meta" id="kpi-sniper-mini">正在同步实例状态...</div>
+      </button>
+      <button type="button" class="kpi-card kpi-interactive" id="kpi-card-tasks" data-jump="tasks" title="点击前往 AI 任务看板">
+        <div class="kpi-label">运行中 AI 任务</div>
+        <div class="kpi-value" id="kpi-tasks">--</div>
+        <div class="kpi-meta" id="kpi-ai-sources">跨 AI 共享状态</div>
+      </button>
+    </section>
+
+    <div id="boot-panel" class="boot-panel" role="status">
+      <div id="boot-loading">
+        <div class="skeleton-line skeleton-lg"></div>
+        <div class="skeleton-line skeleton-md"></div>
+        <div class="muted boot-note">正在加载实时算力、在线显卡与任务状态...</div>
+      </div>
+      <div id="boot-error" class="hidden">
+        <strong id="boot-error-title">暂时无法连接到本地后台服务</strong>
+        <p id="boot-error-desc" class="muted boot-error-desc"></p>
+        <button id="btn-boot-retry" type="button" class="btn btn-primary btn-sm">重试连接</button>
+      </div>
+    </div>
+
+    <main id="main-body" class="main-body hidden">
+      <!-- TAB 1: Multi-GPU Specs & Sniper -->
+      <section id="panel-snipe" class="panel active" role="tabpanel" aria-labelledby="tab-snipe">
+        <div class="section-head">
+          <div>
+            <h2>选择目标显卡</h2>
+            <p class="muted">按点击顺序自动排队，抢到后自动探测真实硬件配置。</p>
+          </div>
+          <div class="filter-group" id="catalog-filters" role="group" aria-label="按显卡分类筛选">
+            <button type="button" class="chip active" data-filter="all">全部</button>
+            <button type="button" class="chip" data-filter="flagship">旗舰 GPU</button>
+            <button type="button" class="chip" data-filter="mainstream">主力 / 轻量 GPU</button>
+            <button type="button" class="chip" data-filter="tpu">TPU</button>
+          </div>
+        </div>
+
+        <div id="catalog-grid" class="catalog-grid"></div>
+
+        <div class="card control-card">
+          <div class="card-title-row">
+            <h3>抢卡优先级队列与保活策略</h3>
+            <span id="sniper-status-pill" class="status-badge idle">空闲</span>
+          </div>
+
+          <div class="queue-bar" id="queue-chips" aria-label="当前抢占优先级队列"></div>
+
+          <div class="preset-bar" id="snipe-presets" role="group" aria-label="常用锁卡策略预设">
+            <span class="muted">安全阀预设：</span>
+            <button type="button" class="chip" data-preset="quick">短期压测 · 2h / 30 CU</button>
+            <button type="button" class="chip active" data-preset="standard">常规训练 · 8h / 120 CU</button>
+            <button type="button" class="chip" data-preset="overnight">通宵长训 · 23h / 300 CU</button>
+            <button type="button" class="chip" data-preset="unlimited">不设上限</button>
+          </div>
+
+          <div class="form-grid snipe-primary-grid">
+            <label class="field" id="field-max-hours">
+              <span>最长锁卡上限（小时，单机硬限 24h，0=不限）</span>
+              <input id="inp-max-hours" type="number" min="0" max="72" step="0.5" value="8" />
+            </label>
+            <label class="field" id="field-max-cu">
+              <span>单卡 CU 预算安全阀（0=不限）</span>
+              <input id="inp-max-cu" type="number" min="0" max="2000" step="5" value="120" />
+            </label>
+            <label class="field">
+              <span>用途 / 任务备注（可选）</span>
+              <input id="inp-hint" type="text" placeholder="例如 LLM LoRA 微调 / 强化学习续训" />
+            </label>
+          </div>
+
+          <div id="autolock-off-note" class="inline-note hidden">
+            未开启自动锁卡：抢到显卡后不会自动保活，空闲过久可能被云端回收，且不拦截停机操作。
+          </div>
+
+          <details id="snipe-advanced" class="inline-advanced">
+            <summary id="snipe-advanced-summary">高级抢卡参数（会话名：gpu-hub-1 · 间隔 25 秒 · 最多 30 轮）</summary>
+            <div class="form-grid form-grid-spaced">
+              <label class="field">
+                <span>会话名称（留空自动分配空闲名）</span>
+                <input id="inp-session" type="text" value="gpu-hub-1" placeholder="留空自动分配 gpu-hub-N" />
+              </label>
+              <label class="field">
+                <span>轮询间隔（秒，5–600）</span>
+                <input id="inp-interval" type="number" min="5" max="600" value="25" />
+              </label>
+              <label class="field">
+                <span>最大轮次（1–500）</span>
+                <input id="inp-rounds" type="number" min="1" max="500" value="30" />
+              </label>
+            </div>
+            <div class="control-footer control-footer-tight">
+              <label class="checkbox-inline">
+                <input id="inp-autorelay" type="checkbox" />
+                <span>满 22.5 小时自动提前抢接力新卡（在 Google 24h 硬回收前 1.5 小时备好下张卡）</span>
+              </label>
+            </div>
+          </details>
+
+          <div id="snipe-budget-preview" class="budget-preview num"></div>
+
+          <div class="control-footer">
+            <label class="checkbox-inline">
+              <input id="inp-autolock" type="checkbox" checked />
+              <span>抢到后立刻 <strong>开启保活锁卡</strong>（防空闲回收 + 单卡独立预算阀 + 防误停保护）</span>
+            </label>
+            <div class="btn-row">
+              <button id="btn-start-snipe" type="button" class="btn btn-primary">启动抢卡</button>
+              <button id="btn-stop-snipe" type="button" class="btn btn-danger-solid hidden">停止抢卡</button>
+            </div>
+          </div>
+
+          <div id="sniper-log-wrap" class="log-box-wrap">
+            <div class="log-head">
+              <span>抢卡实时日志</span>
+              <span id="sniper-result-text" class="muted"></span>
+            </div>
+            <pre id="sniper-logs" class="log-box">尚未启动抢卡，选择上方目标显卡后点击启动即可开始。</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: Active Sessions & Card Lock -->
+      <section id="panel-sessions" class="panel" role="tabpanel" aria-labelledby="tab-sessions">
+        <div class="section-head">
+          <div>
+            <h2>在线显卡与保活锁卡</h2>
+            <p class="muted">每张锁卡独立核算算力预算，支持不断锁在线续期、调安全阀与直达任务日志。</p>
+          </div>
+          <div class="btn-row">
+            <button id="btn-goto-snipe-from-sessions" type="button" class="btn btn-secondary btn-sm">再抢一张显卡</button>
+          </div>
+        </div>
+        <div id="relay-handoffs-slot" class="stack-list"></div>
+        <div id="sessions-list" class="stack-list"></div>
+      </section>
+
+      <!-- TAB 3: Cross-AI Task Dispatch Board -->
+      <section id="panel-tasks" class="panel" role="tabpanel" aria-labelledby="tab-tasks">
+        <div class="section-head">
+          <div>
+            <h2>AI 任务派发实时看板</h2>
+            <p class="muted">统一汇聚各本机 AI 派发的云端任务，后台自动拉取日志与退出状态。</p>
+          </div>
+          <div class="tasks-toolbar">
+            <div class="filter-group" id="task-filters" role="group" aria-label="按状态与来源筛选任务"></div>
+            <div class="toolbar-sep">
+              <button id="btn-clear-finished" type="button" class="btn btn-ghost btn-sm" disabled>清理已结束 (0)</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="clear-finished-confirm" class="inline-confirm hidden">
+          <span id="clear-finished-confirm-text"></span>
+          <div class="btn-row">
+            <button id="btn-confirm-clear-finished" type="button" class="btn btn-danger-solid btn-sm">确认清理记录</button>
+            <button id="btn-cancel-clear-finished" type="button" class="btn btn-secondary btn-sm">取消</button>
+          </div>
+        </div>
+
+        <details id="dispatch-drawer" class="card dispatch-drawer">
+          <summary>手动派发一条命令到在线显卡</summary>
+          <div id="disp-no-session" class="inline-note hidden">
+            <span>当前没有在线显卡可用，请先抢占一张显卡后再派发任务。</span>
+            <button id="btn-disp-goto-snipe" type="button" class="btn btn-primary btn-sm">前往多卡抢占</button>
+          </div>
+          <div id="disp-form-body">
+            <div class="form-grid form-grid-spaced">
+              <label class="field">
+                <span>目标在线显卡</span>
+                <select id="disp-session"></select>
+              </label>
+              <label class="field">
+                <span>来源 AI 标识</span>
+                <input id="disp-source" type="text" value="Antigravity" />
+              </label>
+              <label class="field">
+                <span>任务标题（留空将自动从命令提取）</span>
+                <input id="disp-title" type="text" placeholder="例如 显卡压测 / 模型训练" />
+              </label>
+              <label class="field">
+                <span>远端工作目录</span>
+                <input id="disp-workdir" type="text" value="/content" />
+              </label>
+              <label class="field field-span2">
+                <span>任务说明（可选）</span>
+                <input id="disp-desc" type="text" placeholder="简要描述该任务做什么、预期产出什么" />
+              </label>
+              <label class="field field-span2">
+                <span>远端执行命令（Bash，必填）</span>
+                <input id="disp-cmd" type="text" placeholder="例如 nvidia-smi && python3 -u train.py" />
+              </label>
+            </div>
+            <div class="btn-row btn-row-end">
+              <button id="btn-dispatch-now" type="button" class="btn btn-primary btn-sm">派发到显卡并自动追踪</button>
+            </div>
+          </div>
+        </details>
+
+        <div id="tasks-list"></div>
+      </section>
+
+      <!-- TAB 4: Cross-AI Connect -->
+      <section id="panel-connect" class="panel" role="tabpanel" aria-labelledby="tab-connect">
+        <div class="section-head">
+          <div>
+            <h2>免改配置接入其它 AI</h2>
+            <p class="muted">复制下方文案粘贴给 Codex、Claude Code 或其它 AI，即可共享 <code id="connect-daemon-url">http://127.0.0.1:47920</code> 调度中枢。</p>
+          </div>
+        </div>
+
+        <div class="card connect-hero">
+          <div class="card-title-row">
+            <div>
+              <h3>给其它 AI 的云端接入文案（推荐）</h3>
+              <p class="muted connect-sub">自动附带已验证可用的本机命令路径与实时显卡/锁卡状态，粘贴即用。</p>
+            </div>
+            <button id="btn-copy-prompt-main" type="button" class="btn btn-primary copy-btn" data-copy="snippet-ai-prompt">一键复制文案</button>
+          </div>
+
+          <div class="prompt-toolbar">
+            <div class="filter-group" id="prompt-ai-chips" role="group" aria-label="选择目标 AI">
+              <span class="muted prompt-target-label">目标 AI：</span>
+              <button type="button" class="chip active" data-ai="Codex">Codex</button>
+              <button type="button" class="chip" data-ai="Claude Code">Claude Code</button>
+              <button type="button" class="chip" data-ai="Cursor">Cursor</button>
+              <button type="button" class="chip" data-ai="External AI">其它 AI</button>
+            </div>
+            <label class="checkbox-inline">
+              <input id="inp-prompt-live" type="checkbox" checked />
+              <span>附带当前在线显卡与锁卡实况</span>
+            </label>
+          </div>
+
+          <pre id="snippet-ai-prompt" class="code-block prompt-preview"></pre>
+        </div>
+
+        <details class="card dispatch-drawer">
+          <summary>高级选项：通用 MCP JSON 配置与脚本调用示例</summary>
+          <div class="connect-advanced">
+            <div class="card connect-card">
+              <div class="card-title-row">
+                <h3>1. 通用 MCP 客户端 JSON 配置（可选）</h3>
+                <button type="button" class="btn btn-secondary btn-sm copy-btn" data-copy="snippet-mcp">复制 JSON</button>
+              </div>
+              <pre id="snippet-mcp" class="code-block"></pre>
+            </div>
+
+            <div class="card connect-card">
+              <div class="card-title-row">
+                <h3>2. 任意本机脚本 / 命令行 / HTTP 调用</h3>
+                <button type="button" class="btn btn-secondary btn-sm copy-btn" data-copy="snippet-cli">复制示例</button>
+              </div>
+              <pre id="snippet-cli" class="code-block"></pre>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- TAB 5: Editable Preferences & Environment Config -->
+      <section id="panel-settings" class="panel" role="tabpanel" aria-labelledby="tab-settings">
+        <div class="section-head">
+          <div>
+            <h2>环境与默认配置</h2>
+            <p class="muted">配置文件：<code id="cfg-file-path">~/.colab-gpu-hub/config.json</code>（常规参数保存即热生效，也可通过 <code>.env</code> 或 <code>colab-hub config set</code> 修改）。</p>
+          </div>
+          <span id="cfg-dirty-pill" class="status-badge idle">已同步</span>
+        </div>
+
+        <div id="cfg-env-note" class="inline-note hidden"></div>
+        <div id="cfg-restart-note" class="inline-note hidden">
+          <span id="cfg-restart-note-text">已保存网络或数据目录配置，执行无损热重载后即可生效（全部锁卡不受影响）。</span>
+          <button id="btn-cfg-reload" type="button" class="btn btn-warn btn-sm">热重载生效</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h3>1. 运行环境与界面外观</h3>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>界面外观主题</span>
+              <select id="cfg-theme">
+                <option value="auto">跟随系统（自动）</option>
+                <option value="light">浅色外观</option>
+                <option value="dark">深色外观</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>守护进程监听地址</span>
+              <input id="cfg-host" type="text" placeholder="127.0.0.1" />
+            </label>
+            <label class="field">
+              <span>守护进程服务端口</span>
+              <input id="cfg-port" type="number" min="1024" max="65535" value="47920" />
+            </label>
+            <label class="field">
+              <span>默认来源 AI 标识</span>
+              <input id="cfg-source-ai" type="text" placeholder="Antigravity" />
+            </label>
+            <label class="field">
+              <span>后台巡检间隔（毫秒，≥2000）</span>
+              <input id="cfg-supervisor-ms" type="number" min="2000" max="300000" step="1000" value="30000" />
+            </label>
+            <label class="field">
+              <span>colab CLI 路径（留空自动探测）</span>
+              <input id="cfg-colab-bin" type="text" placeholder="留空自动探测 PATH / ~/.local/bin" />
+            </label>
+            <label class="field field-span2">
+              <span>数据存储目录（留空默认 ~/.colab-gpu-hub）</span>
+              <input id="cfg-data-dir" type="text" placeholder="留空使用 ~/.colab-gpu-hub" />
+            </label>
+            <label class="field field-span2">
+              <span>Antigravity 插件部署目录（留空默认 ~/.gemini/config/plugins/colab-gpu-hub）</span>
+              <input id="cfg-plugin-dir" type="text" placeholder="留空使用默认 Antigravity 插件目录" />
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h3>2. 默认抢卡、保活锁卡与 24h 接力策略</h3>
+          </div>
+          <div class="form-grid">
+            <label class="field field-span2">
+              <span>默认优先卡种队列（逗号分隔，如 G4,H100,A100_HM,L4,T4）</span>
+              <input id="cfg-queue" type="text" placeholder="G4,H100,A100_HM" />
+            </label>
+            <label class="field">
+              <span>默认会话名前缀</span>
+              <input id="cfg-session-prefix" type="text" placeholder="gpu-hub" />
+            </label>
+            <label class="field">
+              <span>默认轮询间隔（秒，5–600）</span>
+              <input id="cfg-snipe-interval" type="number" min="5" max="600" value="25" />
+            </label>
+            <label class="field">
+              <span>默认最大轮次（1–500）</span>
+              <input id="cfg-snipe-rounds" type="number" min="1" max="500" value="30" />
+            </label>
+            <label class="field">
+              <span>默认最长锁卡（小时，0=不限）</span>
+              <input id="cfg-lock-hours" type="number" min="0" max="72" step="0.5" value="8" />
+            </label>
+            <label class="field">
+              <span>默认单卡 CU 安全阀（0=不限）</span>
+              <input id="cfg-lock-cu" type="number" min="0" max="5000" step="5" value="120" />
+            </label>
+            <label class="field">
+              <span>默认保活心跳周期（秒，30–3600）</span>
+              <input id="cfg-heartbeat-sec" type="number" min="30" max="3600" value="120" />
+            </label>
+            <label class="field">
+              <span>默认提前接力缓冲（小时，0.5–6）</span>
+              <input id="cfg-relay-lead" type="number" min="0.5" max="6" step="0.5" value="1.5" />
+            </label>
+            <label class="field">
+              <span>默认远端工作目录</span>
+              <input id="cfg-workdir" type="text" placeholder="/content" />
+            </label>
+            <label class="field">
+              <span>默认日志拉取方式</span>
+              <select id="cfg-poll-mode">
+                <option value="download">自动拉取日志（纯 HTTP，推荐）</option>
+                <option value="exec">兼容轮询（exec）</option>
+                <option value="push">外部上报（push）</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="settings-checks">
+            <label class="checkbox-inline">
+              <input id="cfg-auto-lock" type="checkbox" checked />
+              <span>抢到后默认自动开启保活锁卡</span>
+            </label>
+            <label class="checkbox-inline">
+              <input id="cfg-auto-relay" type="checkbox" />
+              <span>默认开启 24h 到期前自动抢接力新卡</span>
+            </label>
+            <label class="checkbox-inline">
+              <input id="cfg-auto-regrab" type="checkbox" />
+              <span>默认开启断线自动重抢</span>
+            </label>
+            <label class="checkbox-inline">
+              <input id="cfg-desktop-notify" type="checkbox" checked />
+              <span>24h 接力新卡就绪时发送系统桌面通知</span>
+            </label>
+          </div>
+
+          <div id="cfg-reset-confirm" class="inline-confirm hidden" role="alert">
+            <span>确定将本机配置文件恢复为出厂默认值？当前运行中的锁卡和任务不受影响（按 Esc 取消）。</span>
+            <div class="btn-row">
+              <button id="btn-confirm-reset-config" type="button" class="btn btn-danger-solid btn-sm">确认恢复默认</button>
+              <button id="btn-cancel-reset-config" type="button" class="btn btn-secondary btn-sm">取消</button>
+            </div>
+          </div>
+
+          <div class="action-bar-split">
+            <div class="btn-row">
+              <button id="btn-save-config" type="button" class="btn btn-primary btn-sm">保存配置</button>
+              <button id="btn-discard-config" type="button" class="btn btn-ghost btn-sm" disabled>放弃未保存修改</button>
+            </div>
+            <div class="btn-row danger-zone">
+              <button id="btn-ask-reset-config" type="button" class="btn btn-danger btn-sm">恢复默认配置</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast-bar" class="toast hidden" role="status" aria-live="polite">
+    <span id="toast-msg" class="toast-msg"></span>
+    <div class="toast-actions">
+      <button id="toast-act-btn" type="button" class="btn btn-secondary btn-sm hidden"></button>
+      <button id="toast-close-btn" type="button" class="toast-close" aria-label="关闭提示">
+        <svg class="icon icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.2 4.2 7.6 7.6M11.8 4.2l-7.6 7.6"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <script>
+/*__APP_MODE__*/
+  </script>
+  <script>
+/*__INLINE_JS__*/
+  </script>
+</body>
+</html>

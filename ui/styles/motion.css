@@ -1,0 +1,287 @@
+/* ==========================================================================
+   Colab GPU Hub — Unified Apple HIG Motion Language Layer
+   Zero hardcoded colors. Pure compositor-friendly properties (transform/opacity/clip-path).
+   Zero transitionend/animationend dependency. Full prefers-reduced-motion fallback.
+   ========================================================================== */
+
+:root {
+  /* Semantic Duration Ladder */
+  --dur-press: 60ms;
+  --dur-fast: 140ms;
+  --dur-exit: 160ms;
+  --dur-base: 220ms;
+  --dur-spring: 260ms;
+  --dur-meter: 320ms;
+
+  /* Native CSS linear() Critically-Damped Spring & Apple Easing Curves */
+  --spring-snappy: linear(
+    0, 0.011, 0.043, 0.094, 0.16, 0.237, 0.321, 0.409, 0.496, 0.58,
+    0.659, 0.731, 0.794, 0.848, 0.893, 0.929, 0.957, 0.978, 0.992,
+    1.001, 1.006, 1.008, 1.008, 1.006, 1.004, 1.002, 1.001, 1
+  );
+  --spring-gentle: linear(
+    0, 0.01, 0.038, 0.082, 0.139, 0.205, 0.278, 0.354, 0.43, 0.505,
+    0.577, 0.644, 0.706, 0.761, 0.81, 0.852, 0.887, 0.917, 0.941,
+    0.96, 0.974, 0.985, 0.992, 0.996, 0.999, 1
+  );
+  --ease-out-quart: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-press: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 1. Zero-Latency Tactile Press Feedback (pointerdown / :active) */
+.btn,
+.chip,
+.q-chip button,
+.toast-close {
+  transition:
+    transform var(--dur-base) var(--spring-snappy),
+    background-color var(--dur-fast) var(--ease-out-quart),
+    border-color var(--dur-fast) var(--ease-out-quart),
+    color var(--dur-fast) var(--ease-out-quart),
+    opacity var(--dur-fast) var(--ease-out-quart);
+}
+
+.btn:active:not(:disabled),
+.chip:active:not(:disabled),
+.q-chip button:active:not(:disabled),
+.toast-close:active:not(:disabled) {
+  transform: scale(0.965);
+  transition-duration: var(--dur-press);
+  transition-timing-function: var(--ease-press);
+}
+
+.gpu-card {
+  transition:
+    transform var(--dur-base) var(--spring-snappy),
+    border-color var(--dur-fast) var(--ease-out-quart),
+    box-shadow var(--dur-base) var(--ease-out-quart);
+}
+
+.gpu-card:active {
+  transform: scale(0.988);
+  transition-duration: var(--dur-press);
+  transition-timing-function: var(--ease-press);
+}
+
+.kpi-card,
+.mini-task-btn {
+  transition:
+    background-color var(--dur-fast) var(--ease-out-quart),
+    transform var(--dur-base) var(--spring-snappy);
+}
+
+.kpi-card:active,
+.mini-task-btn:active {
+  transform: scale(0.992);
+  transition-duration: var(--dur-press);
+  transition-timing-function: var(--ease-press);
+}
+
+.tab {
+  transition: color var(--dur-fast) var(--ease-out-quart);
+}
+
+.field input,
+.field select {
+  transition:
+    border-color var(--dur-fast) var(--ease-out-quart),
+    box-shadow var(--dur-fast) var(--ease-out-quart);
+}
+
+/* 2. Segmented Tab Shared Sliding Pill (Compositor clip-path, zero corner distortion) */
+.tabs {
+  position: relative;
+}
+
+.tab {
+  position: relative;
+  z-index: 1;
+}
+
+.tab-indicator-wrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(var(--shadow-indicator));
+}
+
+.tab-indicator {
+  position: absolute;
+  inset: 0;
+  background: var(--surface-elevated);
+  opacity: 0;
+  clip-path: inset(0 100% 0 0 round 9px);
+}
+
+.tabs.has-indicator .tab-indicator {
+  opacity: 1;
+}
+
+.tabs.has-indicator .tab.active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* 3. Panel Switch Micro-Entrance (Native @starting-style, interruptible, zero CLS) */
+.panel.active {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity var(--dur-fast) var(--ease-out-quart),
+    transform var(--dur-fast) var(--ease-out-quart);
+}
+
+@starting-style {
+  .panel.active {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+}
+
+/* 4. Inline Confirmation & Valve Editor Disclosure (No height/scaleY distortion) */
+.inline-confirm,
+.valve-editor,
+.inline-note,
+.stale-banner {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity var(--dur-base) var(--ease-out-quart),
+    transform var(--dur-base) var(--spring-snappy);
+}
+
+@starting-style {
+  .inline-confirm,
+  .valve-editor,
+  .inline-note,
+  .stale-banner {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+/* 5. Floating Glass Toast (Directional Conservation: rises from bottom, exits downward faster) */
+.toast {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale(1);
+  transition:
+    opacity var(--dur-base) var(--ease-out-quart),
+    transform var(--dur-spring) var(--spring-snappy),
+    display var(--dur-exit) allow-discrete;
+}
+
+.toast.is-leaving {
+  opacity: 0;
+  transform: translate3d(-50%, 10px, 0) scale(0.97);
+  transition:
+    opacity var(--dur-exit) var(--ease-out-quart),
+    transform var(--dur-exit) var(--ease-out-quart);
+}
+
+@starting-style {
+  .toast {
+    opacity: 0;
+    transform: translate3d(-50%, 12px, 0) scale(0.96);
+  }
+}
+
+/* 6. Pure Compositor Telemetry Progress Bars (Zero Layout thrashing via scaleX) */
+.meter-fill {
+  width: 100%;
+  transform-origin: left center;
+  transform: scaleX(var(--ratio, 0));
+  transition:
+    transform var(--dur-meter) var(--spring-gentle),
+    background-color var(--dur-base) var(--ease-out-quart);
+}
+
+/* 7. Hitstop / Impact Confirmation Feedback (Copy Success & Task Jump Highlight) */
+@keyframes hitstop-pop {
+  0% { transform: scale(0.95); }
+  55% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+.btn-copied {
+  animation: hitstop-pop var(--dur-base) var(--spring-snappy);
+}
+
+@keyframes task-focus-pulse {
+  0% { background-color: var(--accent-soft); }
+  70% { background-color: var(--accent-soft); }
+  100% { background-color: transparent; }
+}
+
+.task-row.card-highlight {
+  animation: task-focus-pulse 2.4s var(--ease-out-quart) forwards;
+}
+
+/* 8. Subtle Skeleton Pulse (Boot loading only, never on 4s list refreshes) */
+@keyframes skeleton-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.48; }
+}
+
+.skeleton-line {
+  animation: skeleton-breathe 1.6s ease-in-out infinite;
+}
+
+/* 9. Priority Queue Chip Entrance */
+.q-chip {
+  transition:
+    border-color var(--dur-fast) var(--ease-out-quart),
+    background-color var(--dur-fast) var(--ease-out-quart);
+}
+
+/* --------------------------------------------------------------------------
+   Global Accessibility Fallback: prefers-reduced-motion
+   Disables all spatial motion & pulsing while preserving clear visual state & callbacks.
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-press: 0.01ms;
+    --dur-fast: 0.01ms;
+    --dur-exit: 0.01ms;
+    --dur-base: 0.01ms;
+    --dur-spring: 0.01ms;
+    --dur-meter: 0.01ms;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+
+  .btn:active:not(:disabled),
+  .chip:active:not(:disabled),
+  .q-chip button:active:not(:disabled),
+  .toast-close:active:not(:disabled),
+  .gpu-card:active,
+  .kpi-card:active,
+  .mini-task-btn:active {
+    transform: none !important;
+  }
+
+  .panel.active,
+  .inline-confirm,
+  .valve-editor,
+  .inline-note,
+  .stale-banner {
+    transform: none !important;
+  }
+
+  .toast,
+  .toast.is-leaving {
+    transform: translate3d(-50%, 0, 0) !important;
+  }
+
+  .skeleton-line {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+}

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+体检报告/
+.env
+.env.*
+!.env.example
+config.json
+*.local.json
+.colab-gpu-hub/
+*.bak
+*.bak.*
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "colab-gpu-hub": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/server/mcp-server.mjs",
+        "--source-ai",
+        "Antigravity"
+      ],
+      "env": {
+        "COLAB_HUB_PORT": "47920"
+      }
+    }
+  }
+}
