@@ -32,14 +32,27 @@
 ## 环境前提
 
 1. **Node.js `>= 20.0.0`**
-2. **Google Colab 官方 CLI**（`google-colab-cli`，可由一键脚本自动安装）：
+2. **Google Colab 官方 CLI**（`google-colab-cli >= 0.8.1`，可由一键脚本自动安装）：
    ```bash
    # 推荐通过 uv 安装（或 pip install --user google-colab-cli）
    uv tool install google-colab-cli
 
-   # 登录你的 Google 账号 OAuth 凭证（仅保存在本机 colab CLI，不进入本仓库）
-   colab login
+   # 方式 A（默认 oauth2）：新版本无独立 `colab login` 子命令，
+   # 首次运行任意只读命令（如 colab usage / colab sessions）即会自动唤起浏览器完成 OAuth2 授权并缓存到系统钥匙串：
+   colab usage
+
+   # 常用认证排查与切换账号命令：
+   colab whoami   # 查看当前生效的登录邮箱、scopes 与过期时间
+   colab logout   # 清除本机 OAuth2 缓存凭证（再执行 colab usage 即可切换账号）
    ```
+
+   > **无头服务器 / 纯终端 Agent（ADC 模式）**：若无法弹出浏览器，可用 `gcloud` 签发 Application Default Credentials，并在配置里将 `colabAuth`（或环境变量 `COLAB_HUB_COLAB_AUTH`）设为 `adc`：
+   > ```bash
+   > gcloud auth application-default login \
+   >   --scopes=openid,https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/colaboratory
+   > colab --auth=adc whoami
+   > ```
+   > ⚠️ 注意：不要把 `colab auth` 当作本机登录命令——`colab auth` 是用来给**已启动云端 VM** 注入 GCP 凭证（BigQuery/GCS）的，与本机 CLI 登录无关。
 
 ---
 
@@ -107,6 +120,7 @@ npm run setup -- --help
 | `port` | `COLAB_HUB_PORT` | `47920` | 守护进程 HTTP/SSE 端口（修改后需热重载） |
 | `dataDir` | `COLAB_HUB_DATA_DIR` | `~/.colab-gpu-hub` | 运行态 `state.json`、`config.json` 与 `handoffs/` 目录 |
 | `colabBin` | `COLAB_BIN` | 自动探测 | 自定义 `colab` / `colab.exe` 绝对路径 |
+| `colabAuth` | `COLAB_HUB_COLAB_AUTH` | `oauth2` | `colab` 认证策略：`oauth2`（浏览器授权）/ `adc`（无头 `gcloud` ADC） |
 | `pluginDir` | `COLAB_HUB_PLUGIN_DIR` | `~/.gemini/config/plugins/colab-gpu-hub` | Antigravity 插件部署目录 |
 | `sourceAi` | `COLAB_HUB_SOURCE_AI` | `Antigravity` | 默认来源 AI 标识 |
 | `theme` | `COLAB_HUB_THEME` | `auto` | 界面主题：`auto`（跟随系统）/ `light` / `dark` |

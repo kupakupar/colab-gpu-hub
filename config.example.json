@@ -3,6 +3,7 @@
   "port": 47920,
   "dataDir": "",
   "colabBin": "",
+  "colabAuth": "oauth2",
   "pluginDir": "",
   "sourceAi": "Antigravity",
   "theme": "auto",

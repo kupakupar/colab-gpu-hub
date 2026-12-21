@@ -12,12 +12,14 @@ export const RESTART_REQUIRED_KEYS = ["host", "port", "dataDir", "supervisorInte
 
 export const VALID_THEMES = new Set(["auto", "light", "dark"]);
 export const VALID_POLL_MODES = new Set(["download", "exec", "push"]);
+export const VALID_COLAB_AUTHS = new Set(["oauth2", "adc"]);
 
 export const ENV_KEY_MAP = {
   host: "COLAB_HUB_HOST",
   port: "COLAB_HUB_PORT",
   dataDir: "COLAB_HUB_DATA_DIR",
   colabBin: "COLAB_BIN",
+  colabAuth: "COLAB_HUB_COLAB_AUTH",
   pluginDir: "COLAB_HUB_PLUGIN_DIR",
   sourceAi: "COLAB_HUB_SOURCE_AI",
   theme: "COLAB_HUB_THEME",
@@ -44,6 +46,7 @@ export function getDefaultConfig() {
     port: 47920,
     dataDir: "",
     colabBin: "",
+    colabAuth: "oauth2",
     pluginDir: "",
     sourceAi: "Antigravity",
     theme: "auto",
@@ -208,6 +211,7 @@ export function normalizeConfig(raw = {}) {
   const host = /^[A-Za-z0-9.:_-]+$/.test(hostRaw) ? hostRaw : def.host;
   const themeRaw = String(merged.theme || "").trim().toLowerCase();
   const pollRaw = String(merged.tasks?.defaultPollMode || "").trim().toLowerCase();
+  const authRaw = String(merged.colabAuth || "").trim().toLowerCase();
   const workdirRaw = String(merged.tasks?.defaultWorkdir || "").trim();
 
   return {
@@ -215,6 +219,7 @@ export function normalizeConfig(raw = {}) {
     port: clampNum(merged.port, 1024, 65535, def.port, { roundInt: true }),
     dataDir: String(merged.dataDir || "").trim(),
     colabBin: String(merged.colabBin || "").trim(),
+    colabAuth: VALID_COLAB_AUTHS.has(authRaw) ? authRaw : def.colabAuth,
     pluginDir: String(merged.pluginDir || "").trim(),
     sourceAi: String(merged.sourceAi || "").trim().slice(0, 48) || def.sourceAi,
     theme: VALID_THEMES.has(themeRaw) ? themeRaw : def.theme,
@@ -294,6 +299,7 @@ export function loadConfigDetails({ projectRoot = DEFAULT_PROJECT_ROOT, env = pr
   applyEnv("port", "COLAB_HUB_PORT", (v) => { envPatch.port = Number(v); });
   applyEnv("dataDir", "COLAB_HUB_DATA_DIR", (v) => { envPatch.dataDir = v; });
   applyEnv("colabBin", "COLAB_BIN", (v) => { envPatch.colabBin = v; });
+  applyEnv("colabAuth", "COLAB_HUB_COLAB_AUTH", (v) => { envPatch.colabAuth = v; });
   applyEnv("pluginDir", "COLAB_HUB_PLUGIN_DIR", (v) => { envPatch.pluginDir = v; });
   applyEnv("sourceAi", "COLAB_HUB_SOURCE_AI", (v) => { envPatch.sourceAi = v; });
   applyEnv("theme", "COLAB_HUB_THEME", (v) => { envPatch.theme = v; });
@@ -451,6 +457,7 @@ export function formatDotEnvFromConfig(cfg) {
     `COLAB_HUB_PORT=${c.port}`,
     c.dataDir ? `COLAB_HUB_DATA_DIR=${c.dataDir}` : "# COLAB_HUB_DATA_DIR=",
     c.colabBin ? `COLAB_BIN=${c.colabBin}` : "# COLAB_BIN=",
+    `COLAB_HUB_COLAB_AUTH=${c.colabAuth}`,
     c.pluginDir ? `COLAB_HUB_PLUGIN_DIR=${c.pluginDir}` : "# COLAB_HUB_PLUGIN_DIR=",
     `COLAB_HUB_SOURCE_AI=${c.sourceAi}`,
     `COLAB_HUB_THEME=${c.theme}`,

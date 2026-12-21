@@ -114,9 +114,13 @@ export function summarizeError(raw = "", maxLen = 220) {
 
 export function runColab(args, { stdin = null, timeoutMs = 60000, signal = null } = {}) {
   const bin = resolveColabBin();
+  const authMode = loadConfig().colabAuth;
+  const fullArgs = authMode === "adc" && !args.some((a) => a === "--auth" || a.startsWith("--auth="))
+    ? ["--auth", "adc", ...args]
+    : args;
   const isBatch = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
   const spawnBin = isBatch ? (process.env.ComSpec || "cmd.exe") : bin;
-  const spawnArgs = isBatch ? ["/d", "/s", "/c", bin, ...args] : args;
+  const spawnArgs = isBatch ? ["/d", "/s", "/c", bin, ...fullArgs] : fullArgs;
 
   return new Promise((resolve) => {
     const child = spawn(spawnBin, spawnArgs, {
@@ -321,7 +325,7 @@ export function classifyAllocateError(output) {
     return { kind: "entitlement_rejected", retryable: false, summary: "当前订阅无该卡权限" };
   }
   if (/not authenticated|login|oauth|credentials|401|403/i.test(text)) {
-    return { kind: "auth_required", retryable: false, summary: "Colab 登录凭证失效，请重新认证" };
+    return { kind: "auth_required", retryable: false, summary: "Colab 登录凭证失效，请运行 `colab logout && colab usage` 重新认证（或用 `colab whoami` 排查）" };
   }
   if (/already exists/i.test(text)) {
     return { kind: "already_exists", retryable: false, summary: "同名会话已存在" };

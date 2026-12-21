@@ -416,6 +416,7 @@ function renderSettings({ force = false } = {}) {
   setVal("cfg-source-ai", cfg.sourceAi || "Antigravity");
   setVal("cfg-supervisor-ms", cfg.supervisorIntervalMs ?? 30000);
   setVal("cfg-colab-bin", cfg.colabBin || "");
+  setVal("cfg-colab-auth", cfg.colabAuth || "oauth2");
   setVal("cfg-data-dir", cfg.dataDir || "");
   setVal("cfg-plugin-dir", cfg.pluginDir || "");
   setVal("cfg-queue", Array.isArray(cfg.defaultQueue) ? cfg.defaultQueue.join(",") : "G4,H100,A100_HM");
@@ -446,6 +447,7 @@ function readSettingsFormPayload() {
     sourceAi: $("cfg-source-ai")?.value.trim() || "Antigravity",
     supervisorIntervalMs: Number($("cfg-supervisor-ms")?.value || 30000),
     colabBin: $("cfg-colab-bin")?.value.trim() || "",
+    colabAuth: $("cfg-colab-auth")?.value || "oauth2",
     dataDir: $("cfg-data-dir")?.value.trim() || "",
     pluginDir: $("cfg-plugin-dir")?.value.trim() || "",
     defaultQueue: queueArr.length ? queueArr : ["G4", "H100", "A100_HM"],

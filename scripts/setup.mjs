@@ -32,6 +32,7 @@ const HELP_TEXT = `Colab GPU Hub 全自动化安装与配置向导
   --port <num>                守护进程服务端口（默认 47920）
   --data-dir <path>           数据目录（默认 ~/.colab-gpu-hub）
   --colab-bin <path>          colab CLI 可执行文件路径（留空自动探测）
+  --colab-auth <oauth2|adc>   colab 认证策略（默认 oauth2，无头服务器可选 adc）
   --plugin-dir <path>         Antigravity 插件部署目录（留空使用默认目录）
   --source-ai <name>          默认来源 AI 标识（默认 Antigravity）
   --theme <auto|light|dark>   界面主题（默认 auto）
@@ -124,11 +125,12 @@ function checkCommandExists(cmd) {
   return res.ok;
 }
 
-function checkColabAuth(colabPath) {
+function checkColabAuth(colabPath, authMode = "oauth2") {
   const isBatch = process.platform === "win32" && /\.(cmd|bat)$/i.test(colabPath);
+  const subArgs = authMode === "adc" ? ["--auth", "adc", "usage"] : ["usage"];
   const res = spawnSync(
     isBatch ? (process.env.ComSpec || "cmd.exe") : colabPath,
-    isBatch ? ["/d", "/s", "/c", colabPath, "usage"] : ["usage"],
+    isBatch ? ["/d", "/s", "/c", colabPath, ...subArgs] : subArgs,
     {
       encoding: "utf8",
       timeout: 12000,
@@ -213,6 +215,7 @@ async function main() {
     port: opts.port !== undefined ? Number(opts.port) : baseCfg.port,
     dataDir: opts["data-dir"] !== undefined ? String(opts["data-dir"]) : baseCfg.dataDir,
     colabBin: opts["colab-bin"] !== undefined ? String(opts["colab-bin"]) : baseCfg.colabBin,
+    colabAuth: opts["colab-auth"] !== undefined ? String(opts["colab-auth"]) : baseCfg.colabAuth,
     pluginDir: opts["plugin-dir"] !== undefined ? String(opts["plugin-dir"]) : baseCfg.pluginDir,
     sourceAi: opts["source-ai"] ?? baseCfg.sourceAi,
     theme: opts.theme ?? baseCfg.theme,
@@ -263,6 +266,7 @@ async function main() {
         "colab CLI 路径（留空自动探测）",
         draft.colabBin || ""
       );
+      draft.colabAuth = await promptLine(rl, "colab 认证策略 (oauth2/adc)", draft.colabAuth);
 
       console.log("\n[2/3] 默认抢卡、锁卡与 24h 接力策略");
       const queueStr = await promptLine(rl, "默认优先卡种队列（逗号分隔）", draft.defaultQueue.join(","));
@@ -393,14 +397,16 @@ async function main() {
     }
   }
 
-  // 11. Check Colab OAuth status (read-only)
-  let authNote = "尚未安装 colab CLI，请先运行 `uv tool install google-colab-cli && colab login`";
+  // 11. Check Colab OAuth / ADC status (read-only)
+  let authNote = "尚未安装 colab CLI，请先运行 `uv tool install google-colab-cli`，然后执行 `colab usage` 触发首次浏览器 OAuth2 授权（或使用 `--auth=adc`）";
   if (colabCheck.found) {
-    const auth = checkColabAuth(colabCheck.path);
+    const auth = checkColabAuth(colabCheck.path, finalConfig.colabAuth);
     if (auth.ok) {
-      authNote = `Colab OAuth 已就绪${auth.balance ? `（当前余额 ${auth.balance} CU）` : ""}`;
+      authNote = `Colab 认证已就绪 [${finalConfig.colabAuth}]${auth.balance ? `（当前余额 ${auth.balance} CU）` : ""}`;
+    } else if (finalConfig.colabAuth === "adc") {
+      authNote = "已检测到 colab CLI（ADC 模式），请先运行 `gcloud auth application-default login --scopes=openid,https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/colaboratory` 后用 `colab --auth=adc whoami` 核验";
     } else {
-      authNote = "已检测到 colab CLI，但尚未登录或凭证过期，请运行 `colab login` 完成 OAuth 认证";
+      authNote = "已检测到 colab CLI，但尚未登录或凭证过期：运行 `colab usage`（或 `colab sessions`）即可触发浏览器 OAuth2 授权；切换账号先 `colab logout`，排查权限用 `colab whoami`";
     }
   }
 

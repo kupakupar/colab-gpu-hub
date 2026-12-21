@@ -1115,17 +1115,26 @@ test("5. 统一可填写配置层、守护进程配置热更新、全自动 setu
 
   const norm = normalizeConfig({
     port: 80,
+    colabAuth: "invalid-auth",
     defaultQueue: ["invalid", "l4", "G4"],
     sniper: { intervalSec: 1, maxRounds: 9999 },
     lock: { relayLeadHours: 20 },
     theme: "unknown",
   });
   assert.equal(norm.port, 1024);
+  assert.equal(norm.colabAuth, "oauth2");
+  assert.equal(normalizeConfig({ colabAuth: "ADC" }).colabAuth, "adc");
   assert.deepEqual(norm.defaultQueue, ["L4", "G4"]);
   assert.equal(norm.sniper.intervalSec, 5);
   assert.equal(norm.sniper.maxRounds, 500);
   assert.equal(norm.lock.relayLeadHours, 6);
   assert.equal(norm.theme, "auto");
+
+  // Guard against deprecated/non-existent `colab login` command creeping back into docs/setup
+  for (const relDoc of ["README.md", path.join("scripts", "setup.mjs")]) {
+    const txt = fs.readFileSync(path.join(ROOT, relDoc), "utf8");
+    assert.equal(/^\s*colab login\b/m.test(txt), false, `${relDoc} must not instruct running nonexistent 'colab login'`);
+  }
 
   // B. saveConfig / setConfigValueByPath / env override precedence / resetConfig round-trip
   const baseEnv = { COLAB_HUB_DATA_DIR: dataDir, COLAB_HUB_NO_DOTENV: "1" };

@@ -395,6 +395,13 @@
               <span>colab CLI 路径（留空自动探测）</span>
               <input id="cfg-colab-bin" type="text" placeholder="留空自动探测 PATH / ~/.local/bin" />
             </label>
+            <label class="field">
+              <span>colab 认证策略（--auth）</span>
+              <select id="cfg-colab-auth">
+                <option value="oauth2">浏览器 OAuth2（默认）</option>
+                <option value="adc">无头 ADC（gcloud 凭证）</option>
+              </select>
+            </label>
             <label class="field field-span2">
               <span>数据存储目录（留空默认 ~/.colab-gpu-hub）</span>
               <input id="cfg-data-dir" type="text" placeholder="留空使用 ~/.colab-gpu-hub" />
