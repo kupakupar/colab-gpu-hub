@@ -21,6 +21,10 @@
           </div>
         </div>
         <div class="top-actions">
+          <button id="btn-account-drawer" type="button" class="btn btn-secondary btn-sm" title="免命令行查看、登录或一键切换 Google Colab 账号">
+            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5.5" r="2.7"/><path d="M2.8 13.4a5.2 5.2 0 0 1 10.4 0"/></svg>
+            <span id="btn-account-label">Google 账号</span>
+          </button>
           <button id="btn-copy-ai-prompt" type="button" class="btn btn-primary btn-sm" title="一键复制免配置接入文案，直接粘贴给 Codex 或其它 AI 即可连云端">
             <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.4"/><path d="M3.5 10.5H3a1.2 1.2 0 0 1-1.2-1.2V3A1.2 1.2 0 0 1 3 1.8h6.3A1.2 1.2 0 0 1 10.5 3v.5"/></svg>
             <span>复制 AI 接入文案</span>
@@ -77,6 +81,70 @@
       <span id="stale-banner-text">检测到本地插件版本已更新，当前后台服务仍在运行旧版（热重载可无损保留全部锁卡与心跳）。</span>
       <button id="btn-reload-daemon" type="button" class="btn btn-warn btn-sm">无损热重载</button>
     </div>
+
+    <div id="auth-banner" class="stale-banner hidden" role="alert">
+      <span id="auth-banner-text">当前尚未登录 Google Colab 账号（或登录凭证已失效），无需打开命令行，点此两步即可可视化登录。</span>
+      <button id="btn-banner-login" type="button" class="btn btn-primary btn-sm">登录 Google 账号</button>
+    </div>
+
+    <section id="auth-panel" class="card auth-panel hidden" aria-label="Google Colab 账号登录与切换">
+      <div class="card-title-row">
+        <div class="auth-head-left">
+          <h3>Google Colab 账号登录与切换</h3>
+          <span id="auth-status-badge" class="status-badge idle">检测中</span>
+        </div>
+        <button id="btn-close-auth-panel" type="button" class="btn btn-ghost btn-sm">收起</button>
+      </div>
+
+      <p id="auth-account-meta" class="muted auth-meta">正在检测当前本机 Google Colab 登录状态...</p>
+      <div id="auth-error-box" class="hb-notice hb-err hidden" role="alert"></div>
+
+      <div id="auth-confirm-box" class="inline-confirm hidden" role="alert">
+        <span id="auth-confirm-text"></span>
+        <div class="btn-row">
+          <button id="btn-auth-confirm-ok" type="button" class="btn btn-danger-solid btn-sm">确认继续</button>
+          <button id="btn-auth-confirm-cancel" type="button" class="btn btn-secondary btn-sm">取消</button>
+        </div>
+      </div>
+
+      <div id="auth-idle-actions" class="action-bar-split">
+        <div class="btn-row">
+          <button id="btn-auth-login" type="button" class="btn btn-primary btn-sm">获取授权链接并登录</button>
+          <button id="btn-auth-switch" type="button" class="btn btn-primary btn-sm hidden">一键切换 Google 账号</button>
+          <button id="btn-auth-check" type="button" class="btn btn-secondary btn-sm">刷新账号状态</button>
+        </div>
+        <div id="auth-danger-zone" class="btn-row danger-zone hidden">
+          <button id="btn-auth-logout" type="button" class="btn btn-danger btn-sm">退出当前账号</button>
+        </div>
+      </div>
+
+      <div id="auth-oauth-wizard" class="auth-wizard hidden">
+        <div class="auth-step">
+          <div class="auth-step-head">
+            <span class="badge-prio">1</span>
+            <strong>在浏览器中打开 Google 授权页并登录要使用的账号</strong>
+          </div>
+          <p class="muted auth-step-desc">选择你要使用的 Google 账号并点击「继续 / 允许」，完成后页面会显示一串授权码（通常以 <code>4/</code> 开头）。</p>
+          <div class="btn-row">
+            <button id="btn-auth-open-url" type="button" class="btn btn-primary btn-sm">点此打开 Google 授权页</button>
+            <button id="btn-auth-copy-url" type="button" class="btn btn-secondary btn-sm">复制授权链接</button>
+            <button id="btn-auth-retry-url" type="button" class="btn btn-ghost btn-sm">重新生成链接</button>
+          </div>
+        </div>
+
+        <div class="auth-step">
+          <div class="auth-step-head">
+            <span class="badge-prio">2</span>
+            <strong>将网页显示的授权码粘贴到这里并提交</strong>
+          </div>
+          <div class="auth-code-row">
+            <input id="inp-auth-code" type="text" autocomplete="off" spellcheck="false" placeholder="粘贴 Google 页面显示的授权码（例如 4/0A...）" />
+            <button id="btn-auth-submit-code" type="button" class="btn btn-success btn-sm">提交授权码完成登录</button>
+            <button id="btn-auth-cancel" type="button" class="btn btn-ghost btn-sm">取消</button>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <section class="kpi-grid" aria-label="实时算力与调度概览">
       <button type="button" class="kpi-card kpi-interactive" id="kpi-card-balance" data-jump="sessions" title="点击查看当前计费的在线显卡">
@@ -365,6 +433,7 @@
         <div class="card">
           <div class="card-title-row">
             <h3>1. 运行环境与界面外观</h3>
+            <button id="btn-settings-open-auth" type="button" class="btn btn-secondary btn-sm">管理 / 切换 Google 账号</button>
           </div>
           <div class="form-grid">
             <label class="field">

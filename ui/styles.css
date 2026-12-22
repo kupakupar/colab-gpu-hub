@@ -1536,6 +1536,81 @@ code {
   }
 }
 
+/* Visual Google Account & OAuth Wizard Panel */
+.auth-panel {
+  border-color: var(--accent-border);
+}
+
+.auth-head-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.auth-meta {
+  margin-bottom: var(--space-2);
+}
+
+.auth-wizard {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-group);
+  background: var(--surface-grouped);
+  border: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.auth-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.auth-step + .auth-step {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--hairline);
+}
+
+.auth-step-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-base);
+}
+
+.auth-step-desc {
+  margin: 0;
+}
+
+.auth-code-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.auth-code-row input {
+  flex: 1 1 260px;
+  min-width: 0;
+  background: var(--surface-input);
+  color: var(--ink-primary);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-control);
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: var(--text-sm);
+  font-family: var(--font-mono);
+  outline: none;
+}
+
+.auth-code-row input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
 /* --------------------------------------------------------------------------
    Floating Glass Toast Notification (Position Fixed -> Zero CLS)
    -------------------------------------------------------------------------- */

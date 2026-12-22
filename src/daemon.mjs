@@ -11,10 +11,13 @@ import {
   allocateSession,
   downloadFile,
   execPython,
+  getAuthWhoami,
   getUsage,
   keepAlivePing,
   listSessions,
+  logoutColab,
   probeSessionHardware,
+  startInteractiveOAuthLogin,
   stopSession,
   summarizeError,
 } from "./colab-cli.mjs";
@@ -256,6 +259,215 @@ let sniperAbort = null;
 let refreshInFlight = null;
 let supervisorInFlight = false;
 let shuttingDown = false;
+let activeLoginHandle = null;
+let authProbeInFlight = null;
+
+// Volatile in-memory auth UI state (never persisted to state.json)
+const authState = {
+  status: "unknown", // "unknown" | "authenticated" | "unauthenticated" | "awaiting_code" | "submitting" | "error"
+  provider: runtimeConfig.colabAuth || "oauth2",
+  email: null,
+  expiresIn: null,
+  checkedAt: null,
+  authUrl: null,
+  expiresAt: null,
+  error: null,
+  cliMissing: false,
+};
+
+function clearActiveLoginHandle() {
+  if (activeLoginHandle) {
+    try { activeLoginHandle.cancel(); } catch { /* ignore */ }
+    activeLoginHandle = null;
+  }
+}
+
+function getPublicAuthSnapshot() {
+  if (authState.status === "awaiting_code" && activeLoginHandle && !activeLoginHandle.isAlive()) {
+    activeLoginHandle = null;
+    authState.status = "unauthenticated";
+    authState.authUrl = null;
+    authState.expiresAt = null;
+    authState.error = "上次授权会话已超时，请重新点击获取授权链接";
+  }
+  return {
+    status: authState.status,
+    provider: authState.provider || runtimeConfig.colabAuth || "oauth2",
+    email: authState.email,
+    expiresIn: authState.expiresIn,
+    checkedAt: authState.checkedAt,
+    authUrl: authState.status === "awaiting_code" ? authState.authUrl : null,
+    expiresAt: authState.status === "awaiting_code" ? authState.expiresAt : null,
+    error: authState.error,
+    cliMissing: authState.cliMissing,
+  };
+}
+
+async function checkAuthStatus({ broadcastUpdate = true } = {}) {
+  if (authProbeInFlight) return authProbeInFlight;
+  authProbeInFlight = (async () => {
+    try {
+      const res = await getAuthWhoami();
+      // Do not clobber an active awaiting_code wizard started while whoami was in flight
+      if (authState.status === "awaiting_code" || authState.status === "submitting") {
+        return { ok: true, auth: getPublicAuthSnapshot() };
+      }
+      authState.provider = res.provider || runtimeConfig.colabAuth || "oauth2";
+      authState.cliMissing = Boolean(res.cliMissing);
+      authState.checkedAt = nowIso();
+      if (res.authenticated) {
+        authState.status = "authenticated";
+        authState.email = res.email || null;
+        authState.expiresIn = res.expiresIn || null;
+        authState.error = null;
+      } else {
+        authState.status = "unauthenticated";
+        authState.email = null;
+        authState.expiresIn = null;
+        authState.error = res.error || null;
+      }
+      if (broadcastUpdate) broadcast();
+      return { ok: true, auth: getPublicAuthSnapshot() };
+    } finally {
+      authProbeInFlight = null;
+    }
+  })();
+  return authProbeInFlight;
+}
+
+async function handleAuthLogout(params = {}) {
+  clearActiveLoginHandle();
+  const res = await logoutColab();
+  if (!res.ok) {
+    authState.error = res.error;
+    broadcast();
+    return { ok: false, statusCode: 502, error: res.error, auth: getPublicAuthSnapshot() };
+  }
+  authState.status = "unauthenticated";
+  authState.email = null;
+  authState.expiresIn = null;
+  authState.authUrl = null;
+  authState.expiresAt = null;
+  authState.error = null;
+  authState.checkedAt = nowIso();
+  state.usage = {
+    balance: null,
+    ratePerHr: null,
+    activeAssignments: 0,
+    updatedAt: nowIso(),
+    error: "已退出 Google Colab 账号，请点击登录新账号",
+  };
+  addEvent("info", `已退出本机 Google Colab 账号（来源：${params.sourceAi || "UI"}）`);
+  broadcast();
+  return { ok: true, message: res.message, auth: getPublicAuthSnapshot(), state: getSnapshot() };
+}
+
+async function handleAuthStartLogin(params = {}) {
+  const mode = runtimeConfig.colabAuth || "oauth2";
+  if (mode === "adc") {
+    return {
+      ok: false,
+      statusCode: 400,
+      error: "当前认证策略为无头 ADC（--auth=adc），请在「配置」页切换回浏览器 OAuth2 模式，或按文档运行 gcloud ADC 登录。",
+      auth: getPublicAuthSnapshot(),
+    };
+  }
+  clearActiveLoginHandle();
+  if (params.switchAccount || params.forceLogout) {
+    const lo = await logoutColab();
+    if (!lo.ok) {
+      return { ok: false, statusCode: 502, error: `清除旧账号登录态失败：${lo.error}`, auth: getPublicAuthSnapshot() };
+    }
+    authState.email = null;
+    authState.expiresIn = null;
+  }
+
+  const started = await startInteractiveOAuthLogin();
+  if (!started.ok) {
+    authState.status = "error";
+    authState.authUrl = null;
+    authState.expiresAt = null;
+    authState.error = started.error;
+    broadcast();
+    return { ok: false, statusCode: 502, error: started.error, auth: getPublicAuthSnapshot() };
+  }
+
+  if (started.status === "already_authenticated") {
+    await checkAuthStatus({ broadcastUpdate: false });
+    await refreshFromColab({ probeNew: false });
+    return {
+      ok: true,
+      alreadyAuthenticated: true,
+      auth: getPublicAuthSnapshot(),
+      state: getSnapshot(),
+    };
+  }
+
+  activeLoginHandle = started;
+  authState.status = "awaiting_code";
+  authState.provider = "oauth2";
+  authState.authUrl = started.authUrl;
+  authState.expiresAt = started.expiresAt;
+  authState.error = null;
+  addEvent("info", `已生成 Google Colab 授权链接，等待完成浏览器授权并提交授权码（来源：${params.sourceAi || "UI"}）`);
+  broadcast();
+  return { ok: true, auth: getPublicAuthSnapshot(), state: getSnapshot() };
+}
+
+async function handleAuthSubmitCode(params = {}) {
+  const code = String(params.code || "").trim();
+  if (!code) {
+    return { ok: false, statusCode: 400, error: "请先粘贴 Google 页面显示的授权码" };
+  }
+  if (!activeLoginHandle || !activeLoginHandle.isAlive()) {
+    activeLoginHandle = null;
+    authState.status = "unauthenticated";
+    authState.authUrl = null;
+    authState.expiresAt = null;
+    broadcast();
+    return { ok: false, statusCode: 409, error: "当前授权会话已过期，请先点击「重新获取授权链接」" };
+  }
+
+  const handle = activeLoginHandle;
+  authState.status = "submitting";
+  authState.error = null;
+  broadcast();
+
+  const res = await handle.submitCode(code);
+  if (activeLoginHandle === handle) activeLoginHandle = null;
+
+  if (!res.ok) {
+    authState.status = "error";
+    authState.authUrl = null;
+    authState.expiresAt = null;
+    authState.error = res.error || "授权码校验失败，请重新获取授权链接";
+    broadcast();
+    return { ok: false, statusCode: 400, error: authState.error, auth: getPublicAuthSnapshot() };
+  }
+
+  authState.status = "authenticated";
+  authState.authUrl = null;
+  authState.expiresAt = null;
+  authState.error = null;
+  await checkAuthStatus({ broadcastUpdate: false });
+  await refreshFromColab({ probeNew: true });
+  const label = authState.email || "新 Google 账号";
+  addEvent("success", `已完成 Google Colab 可视化登录：${label}`);
+  broadcast();
+  return { ok: true, auth: getPublicAuthSnapshot(), state: getSnapshot() };
+}
+
+function handleAuthCancelLogin() {
+  clearActiveLoginHandle();
+  authState.authUrl = null;
+  authState.expiresAt = null;
+  authState.error = null;
+  if (authState.status === "awaiting_code" || authState.status === "submitting" || authState.status === "error") {
+    authState.status = authState.email ? "authenticated" : "unauthenticated";
+  }
+  broadcast();
+  return { ok: true, auth: getPublicAuthSnapshot(), state: getSnapshot() };
+}
 
 /**
  * Serialize all `colab exec` / kernel operations per session to prevent WebSocket mutual eviction.
@@ -434,6 +646,7 @@ function getSnapshot({ includeEvents = false } = {}) {
     fileConfig: configState.fileConfig,
     configPath: configState.configPath,
     envOverrides: configState.envOverrides,
+    auth: getPublicAuthSnapshot(),
     now: nowIso(),
     suggestedSessionName: suggestNextSessionName(),
     catalog: getMergedCatalog(state.observedSpecs),
@@ -489,9 +702,20 @@ async function refreshFromColab({ probeNew = false } = {}) {
           updatedAt: nowIso(),
           error: uRes.error,
         };
+        if (authState.status !== "authenticated" && authState.status !== "awaiting_code" && authState.status !== "submitting") {
+          authState.status = "authenticated";
+          authState.error = null;
+          void checkAuthStatus({ broadcastUpdate: true });
+        }
       } else if (uRes.error) {
         state.usage.error = summarizeError(uRes.error, 180);
         state.usage.updatedAt = nowIso();
+        if (uRes.authRequired && authState.status !== "awaiting_code" && authState.status !== "submitting") {
+          authState.status = "unauthenticated";
+          authState.email = null;
+          authState.expiresIn = null;
+          authState.error = state.usage.error;
+        }
       }
 
       if (sRes.ok) {
@@ -1694,6 +1918,16 @@ async function handleAction(action, params = {}) {
         state: getSnapshot(),
       };
     }
+    case "auth_status":
+      return await checkAuthStatus({ broadcastUpdate: true });
+    case "auth_logout":
+      return await handleAuthLogout(params);
+    case "auth_start_login":
+      return await handleAuthStartLogin(params);
+    case "auth_submit_code":
+      return await handleAuthSubmitCode(params);
+    case "auth_cancel_login":
+      return handleAuthCancelLogin();
     case "get_events":
       return { ok: true, events: state.events.slice(0, 30) };
     case "refresh":
@@ -1998,6 +2232,7 @@ const server = http.createServer(async (req, res) => {
 
 function gracefulExit(code = 0) {
   clearInterval(supervisorTimer);
+  clearActiveLoginHandle();
   saveState();
   for (const res of sseClients) {
     try { res.end(); } catch { /* ignore */ }

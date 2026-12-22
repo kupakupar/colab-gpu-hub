@@ -9,9 +9,12 @@ import { fileURLToPath } from "node:url";
 
 import {
   classifyAllocateError,
+  extractOAuthUrl,
+  isAuthRequiredOutput,
   isTransientError,
   parseSessions,
   parseUsage,
+  parseWhoami,
   summarizeError,
 } from "../src/colab-cli.mjs";
 import {
@@ -88,6 +91,8 @@ function createMockColab(tmpDir) {
   const binPath = path.join(tmpDir, isWin ? "colab.cmd" : "colab");
 
   const initial = {
+    loggedIn: true,
+    email: "old-member@example.com",
     usage: { balance: 2000.5, ratePerHr: 24.7, activeAssignments: 2 },
     sessions: {
       "gpu-hub-1": { endpoint: "gpu-g4-s-mock1", hardware: "G4", shape: "Standard", variant: "GPU", status: "IDLE" },
@@ -144,7 +149,51 @@ function optVal(flag) {
 fs.appendFileSync(callsFile, JSON.stringify({ cmd, args, ts: Date.now() }) + "\\n", "utf8");
 const st = load();
 
+if (cmd === "logout") {
+  st.loggedIn = false;
+  st.email = null;
+  save(st);
+  console.log("[colab] Logged out.");
+  process.exit(0);
+}
+
+if (cmd === "whoami") {
+  if (st.loggedIn === false) {
+    console.error("To authorize colab-cli, visit this URL in any browser:");
+    console.error("EOFError: EOF when reading a line");
+    process.exit(1);
+  }
+  console.log("Auth provider: oauth2");
+  console.log(\`Email:         \${st.email || "old-member@example.com"}\`);
+  console.log("Expires in:    59m");
+  process.exit(0);
+}
+
 if (cmd === "usage") {
+  if (st.loggedIn === false) {
+    console.error("\\nTo authorize colab-cli, visit this URL in any browser:\\n");
+    console.error("  https://accounts.google.com/o/oauth2/auth?response_type=code&client_id=mock-client&state=mock-state&access_type=offline\\n");
+    console.error("After approving, Google will display an authorization code.");
+    process.stdout.write("Enter the authorization code: ");
+    let line = "";
+    for await (const chunk of process.stdin) {
+      line += chunk.toString("utf8");
+      if (line.includes("\\n")) break;
+    }
+    const code = line.trim();
+    if (!code) {
+      console.error("EOFError: EOF when reading a line");
+      process.exit(1);
+    }
+    if (code !== "4/0A_MOCK_VALID_CODE") {
+      console.error("oauthlib.oauth2.rfc6749.errors.InvalidGrantError: (invalid_grant) Bad Request");
+      process.exit(1);
+    }
+    st.loggedIn = true;
+    st.email = "new-member@example.com";
+    st.usage.balance = 5000.0;
+    save(st);
+  }
   const activeCount = Object.keys(st.sessions).length;
   console.log(\`Current balance: \${st.usage.balance} compute units\`);
   console.log(\`Usage rate: \${st.usage.ratePerHr} / hr\`);
@@ -368,6 +417,10 @@ test("2. 构建产物完整性与前端无 window.confirm 约束检查", () => {
     assert.match(html, /window\.__COLAB_HUB_UI_HASH__ = "[0-9a-f]{6}"/, `dist/${htmlFile} missing UI build hash`);
     assert.ok(html.includes('id="btn-reload-page"'), `dist/${htmlFile} missing page reload button`);
     assert.ok(html.includes('id="panel-settings"') && html.includes('id="btn-save-config"'), `dist/${htmlFile} missing editable settings panel`);
+    assert.ok(
+      html.includes('id="auth-panel"') && html.includes('id="btn-account-drawer"') && html.includes('id="inp-auth-code"'),
+      `dist/${htmlFile} missing visual account login wizard`
+    );
   }
 
   for (const relJs of [
@@ -1306,4 +1359,130 @@ test("5. 统一可填写配置层、守护进程配置热更新、全自动 setu
   // E. Automated secret scanner must pass cleanly on repository files
   const secScan = await runNodeScript([path.join(ROOT, "scripts", "check-secrets.mjs")]);
   assert.equal(secScan.code, 0, `check-secrets failed: ${secScan.err}\n${secScan.out}`);
+});
+
+test("6. 免命令行可视化 Google 账号登录、一键切号、错码容错与取消闭环 E2E（零算力 Mock）", async (t) => {
+  // Unit checks for OAuth URL / whoami / auth-required output parsers
+  const url = extractOAuthUrl("  https://accounts.google.com/o/oauth2/auth?response_type=code&state=xyz\nAfter approving");
+  assert.equal(url, "https://accounts.google.com/o/oauth2/auth?response_type=code&state=xyz");
+  assert.equal(isAuthRequiredOutput("EOFError: EOF when reading a line"), true);
+  assert.equal(isAuthRequiredOutput("To authorize colab-cli, visit this URL"), true);
+  const who = parseWhoami("Auth provider: oauth2\nEmail:         member@example.com\nExpires in:    58m\n");
+  assert.equal(who.provider, "oauth2");
+  assert.equal(who.email, "member@example.com");
+  assert.equal(who.expiresIn, "58m");
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "colab-hub-auth-e2e-"));
+  const dataDir = path.join(tmpDir, "data");
+  fs.mkdirSync(dataDir, { recursive: true });
+  const port = await getFreePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const mock = createMockColab(tmpDir);
+
+  const daemonProc = spawn(process.execPath, [path.join(DIST_DIR, "server", "daemon.mjs")], {
+    env: {
+      ...process.env,
+      COLAB_HUB_DATA_DIR: dataDir,
+      COLAB_HUB_PORT: String(port),
+      COLAB_HUB_NO_DOTENV: "1",
+      COLAB_HUB_SKIP_BOOT_REFRESH: "1",
+      COLAB_HUB_DISABLE_NOTIFY: "1",
+      COLAB_BIN: mock.binPath,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+
+  t.after(() => {
+    try { daemonProc.kill("SIGTERM"); } catch { /* ignore */ }
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  });
+
+  await waitFor(async () => {
+    try {
+      const r = await fetchJson(`${baseUrl}/api/health`);
+      return r.ok && r.json?.ok ? r.json : null;
+    } catch {
+      return null;
+    }
+  }, 10000);
+
+  // 1. Check initial authenticated account via whoami
+  const st0 = await fetchJson(`${baseUrl}/api/action`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "auth_status" }),
+  });
+  assert.equal(st0.status, 200);
+  assert.equal(st0.json.auth.status, "authenticated");
+  assert.equal(st0.json.auth.email, "old-member@example.com");
+
+  // 2. One-click switch account (logout + start interactive OAuth flow -> returns real authUrl)
+  const sw = await fetchJson(`${baseUrl}/api/action`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "auth_start_login", switchAccount: true }),
+  });
+  assert.equal(sw.status, 200);
+  assert.equal(sw.json.auth.status, "awaiting_code");
+  assert.match(sw.json.auth.authUrl, /^https:\/\/accounts\.google\.com\/o\/oauth2\/auth\?/);
+
+  // 3. Invalid code produces friendly error without hanging
+  const badSub = await fetchJson(`${baseUrl}/api/action`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "auth_submit_code", code: "BAD_CODE" }),
+  });
+  assert.equal(badSub.status, 400);
+  assert.equal(badSub.json.ok, false);
+  assert.match(badSub.json.error, /无效|过期/);
+
+  // 4. Restart login & submit valid code -> switches to new-member@example.com & refreshes 5000 CU balance!
+  const sw2 = await fetchJson(`${baseUrl}/api/action`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "auth_start_login" }),
+  });
+  assert.equal(sw2.status, 200);
+  assert.equal(sw2.json.auth.status, "awaiting_code");
+
+  const okSub = await fetchJson(`${baseUrl}/api/action`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "auth_submit_code", code: "4/0A_MOCK_VALID_CODE" }),
+  });
+  assert.equal(okSub.status, 200);
+  assert.equal(okSub.json.ok, true);
+  assert.equal(okSub.json.auth.status, "authenticated");
+  assert.equal(okSub.json.auth.email, "new-member@example.com");
+  assert.equal(okSub.json.auth.authUrl, null);
+  assert.equal(okSub.json.state.usage.balance, 5000);
+
+  // 5. Start switch then cancel cleanly
+  const sw3 = await fetchJson(`${baseUrl}/api/action`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "auth_start_login", switchAccount: true }),
+  });
+  assert.equal(sw3.json.auth.status, "awaiting_code");
+
+  const cancelRes = await fetchJson(`${baseUrl}/api/action`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "auth_cancel_login" }),
+  });
+  assert.equal(cancelRes.status, 200);
+  assert.equal(cancelRes.json.auth.status, "unauthenticated");
+  assert.equal(cancelRes.json.auth.authUrl, null);
+
+  // 6. Verify state.json on disk NEVER persists OAuth URLs or codes
+  const stateDisk = fs.readFileSync(path.join(dataDir, "state.json"), "utf8");
+  assert.equal(stateDisk.includes("4/0A_MOCK_VALID_CODE"), false, "state.json must never store auth codes");
+  assert.equal(stateDisk.includes("accounts.google.com/o/oauth2"), false, "state.json must never persist auth URLs");
+
+  await fetchJson(`${baseUrl}/api/action`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "shutdown" }),
+  });
 });

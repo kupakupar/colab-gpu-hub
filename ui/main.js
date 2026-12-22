@@ -475,9 +475,248 @@ function readSettingsFormPayload() {
   };
 }
 
+function openExternalUrl(url, fallbackToast = null) {
+  if (!url) return;
+  if (IS_MCP && mcpApp) {
+    mcpApp.openLink({ url }).catch(() => {
+      showToast(fallbackToast || `请在浏览器打开：${url}`, "warn");
+    });
+  } else {
+    const win = window.open(url, "_blank", "noopener,noreferrer");
+    if (!win) {
+      showToast(fallbackToast || "浏览器拦截了弹窗，请点「复制授权链接」后手动打开", "warn");
+    }
+  }
+}
+
+function renderAuthPanel() {
+  const data = hub.state.data;
+  const auth = data?.auth || { status: "unknown", provider: data?.config?.colabAuth || "oauth2" };
+  const activeCount = (data?.sessions || []).filter((s) => s.active).length;
+
+  const topBtn = $("btn-account-drawer");
+  const topLabel = $("btn-account-label");
+  if (topBtn && topLabel) {
+    if (auth.status === "unauthenticated") {
+      topLabel.textContent = "登录 Google 账号";
+      topBtn.className = "btn btn-warn btn-sm";
+      topBtn.title = "当前未登录 Google Colab，点击展开可视化登录向导";
+    } else if (auth.status === "awaiting_code" || auth.status === "submitting") {
+      topLabel.textContent = "等待授权码...";
+      topBtn.className = "btn btn-primary btn-sm";
+      topBtn.title = "正在进行 Google OAuth 可视化授权";
+    } else if (auth.status === "authenticated") {
+      topLabel.textContent = "Google 账号";
+      topBtn.className = "btn btn-secondary btn-sm";
+      topBtn.title = `当前登录：${auth.email || "已登录"} · 点击查看或一键切换账号`;
+    } else {
+      topLabel.textContent = "Google 账号";
+      topBtn.className = "btn btn-secondary btn-sm";
+      topBtn.title = "查看、登录或一键切换 Google Colab 账号";
+    }
+  }
+
+  const showPanel = hub.state.bootStatus === "ready" && (
+    hub.state.authPanelOpen || auth.status === "awaiting_code" || auth.status === "submitting"
+  );
+  const banner = $("auth-banner");
+  if (banner) {
+    const showBanner = hub.state.bootStatus === "ready"
+      && auth.status === "unauthenticated"
+      && !showPanel;
+    banner.classList.toggle("hidden", !showBanner);
+  }
+
+  const panel = $("auth-panel");
+  if (!panel) return;
+  panel.classList.toggle("hidden", !showPanel);
+  if (!showPanel) return;
+
+  const badge = $("auth-status-badge");
+  const meta = $("auth-account-meta");
+  const errBox = $("auth-error-box");
+  const idleBar = $("auth-idle-actions");
+  const wizard = $("auth-oauth-wizard");
+
+  const statusMap = {
+    authenticated: { text: "已登录", cls: "locked" },
+    unauthenticated: { text: "未登录", cls: "warn" },
+    awaiting_code: { text: "等待粘贴授权码", cls: "running" },
+    submitting: { text: "验证授权码中...", cls: "running" },
+    error: { text: "授权异常", cls: "danger" },
+    unknown: { text: "待检测", cls: "idle" },
+  };
+  const sm = statusMap[auth.status] || statusMap.unknown;
+  if (badge) {
+    badge.textContent = sm.text;
+    badge.className = `status-badge ${sm.cls}`;
+  }
+
+  if (meta) {
+    if (auth.status === "authenticated") {
+      const emailTxt = auth.email || "已授权 Google 账号";
+      const expTxt = auth.expiresIn ? ` · 当前访问令牌剩余 ${auth.expiresIn}` : "";
+      meta.textContent = `当前已登录账号：${emailTxt}（模式：${auth.provider || "oauth2"}${expTxt}）。无需打开命令行，可直接一键切换新号。`;
+    } else if (auth.status === "awaiting_code" || auth.status === "submitting") {
+      meta.textContent = "授权链接已就绪，请按下方两步完成浏览器登录并粘贴授权码（凭证仅保存在你本机官方 colab CLI 系统钥匙串中）。";
+    } else if (auth.cliMissing) {
+      meta.textContent = "本机尚未检测到 google-colab-cli，请先运行一键安装脚本或 `uv tool install google-colab-cli`。";
+    } else if (auth.provider === "adc") {
+      meta.textContent = "当前配置为无头 ADC 模式（--auth=adc）。如需使用浏览器可视化登录/切号，请先在「配置」页将认证策略切回 oauth2。";
+    } else {
+      meta.textContent = "当前本机尚未登录 Google Colab 账号。点击下方按钮自动生成授权页链接，两步即可完成登录。";
+    }
+  }
+
+  if (errBox) {
+    const showErr = Boolean(auth.error && auth.status !== "authenticated" && auth.status !== "awaiting_code" && auth.status !== "submitting");
+    errBox.classList.toggle("hidden", !showErr);
+    if (showErr) errBox.textContent = auth.error;
+  }
+
+  const inWizard = auth.status === "awaiting_code" || auth.status === "submitting";
+  idleBar?.classList.toggle("hidden", inWizard);
+  wizard?.classList.toggle("hidden", !inWizard);
+
+  const loginBusy = hub.isPending("auth:start");
+  const checkBusy = hub.isPending("auth:check");
+  const logoutBusy = hub.isPending("auth:logout");
+  const submitBusy = hub.isPending("auth:submit") || auth.status === "submitting";
+  const isAuthed = auth.status === "authenticated";
+
+  const btnLogin = $("btn-auth-login");
+  const btnSwitch = $("btn-auth-switch");
+  const btnCheck = $("btn-auth-check");
+  const btnLogout = $("btn-auth-logout");
+  const dangerZone = $("auth-danger-zone");
+
+  if (btnLogin) {
+    btnLogin.classList.toggle("hidden", isAuthed);
+    btnLogin.disabled = loginBusy || checkBusy || Boolean(auth.cliMissing);
+    btnLogin.textContent = loginBusy ? "正在生成授权链接..." : "获取授权链接并登录";
+  }
+  if (btnSwitch) {
+    btnSwitch.classList.toggle("hidden", !isAuthed);
+    btnSwitch.disabled = loginBusy || logoutBusy;
+    btnSwitch.textContent = loginBusy ? "正在切号并生成链接..." : "一键切换 Google 账号";
+  }
+  if (btnCheck) {
+    btnCheck.disabled = checkBusy || loginBusy;
+    btnCheck.textContent = checkBusy ? "检测中..." : "刷新账号状态";
+  }
+  if (dangerZone) {
+    dangerZone.classList.toggle("hidden", !isAuthed);
+  }
+  if (btnLogout) {
+    btnLogout.disabled = logoutBusy || loginBusy;
+    btnLogout.textContent = logoutBusy ? "退出中..." : "退出当前账号";
+  }
+
+  const confirmBox = $("auth-confirm-box");
+  const confirmText = $("auth-confirm-text");
+  const confirmOk = $("btn-auth-confirm-ok");
+  const confirmKind = hub.state.confirmations.has("auth_switch")
+    ? "auth_switch"
+    : (hub.state.confirmations.has("auth_logout") ? "auth_logout" : null);
+  if (confirmBox) {
+    confirmBox.classList.toggle("hidden", !confirmKind || inWizard);
+    if (confirmKind && confirmText && confirmOk) {
+      const warnPrefix = activeCount > 0
+        ? `当前旧号仍有 ${activeCount} 张在线显卡（退出或切号不会自动停掉旧号显卡，建议先去「在线显卡」停机免继续扣费）。`
+        : "";
+      if (confirmKind === "auth_switch") {
+        confirmText.textContent = `${warnPrefix}确定清除当前登录态并立刻生成新账号授权链接？（按 Esc 取消）`;
+        confirmOk.textContent = "确认切换账号";
+      } else {
+        confirmText.textContent = `${warnPrefix}确定退出当前本机 Google Colab 账号？（按 Esc 取消）`;
+        confirmOk.textContent = "确认退出登录";
+      }
+      confirmOk.disabled = loginBusy || logoutBusy;
+    }
+  }
+
+  const btnSubmit = $("btn-auth-submit-code");
+  const inpCode = $("inp-auth-code");
+  const btnOpenUrl = $("btn-auth-open-url");
+  const btnCopyUrl = $("btn-auth-copy-url");
+  const btnRetryUrl = $("btn-auth-retry-url");
+  const btnCancel = $("btn-auth-cancel");
+  if (btnSubmit) {
+    btnSubmit.disabled = submitBusy;
+    btnSubmit.textContent = submitBusy ? "正在校验并同步余额..." : "提交授权码完成登录";
+  }
+  if (inpCode) inpCode.disabled = submitBusy;
+  if (btnOpenUrl) btnOpenUrl.disabled = submitBusy || !auth.authUrl;
+  if (btnCopyUrl) btnCopyUrl.disabled = submitBusy || !auth.authUrl;
+  if (btnRetryUrl) btnRetryUrl.disabled = submitBusy || loginBusy;
+  if (btnCancel) btnCancel.disabled = submitBusy;
+}
+
+async function startVisualLogin({ switchAccount = false } = {}) {
+  if (!hub.beginPending("auth:start")) return;
+  hub.state.authPanelOpen = true;
+  hub.clearConfirm("auth_switch");
+  hub.clearConfirm("auth_logout");
+  renderAuthPanel();
+  try {
+    const res = await api.callAction("auth_start_login", { switchAccount });
+    if (res?.state) {
+      hub.receiveServerState(res.state);
+    }
+    if (res?.ok) {
+      if (res.alreadyAuthenticated) {
+        showToast(`当前已登录 ${res.auth?.email || "Google 账号"}，余额已同步`, "ok");
+      } else {
+        if ($("inp-auth-code")) $("inp-auth-code").value = "";
+        showToast("授权链接已生成：点击「点此打开 Google 授权页」，授权后把授权码粘贴到下方即可", "ok", { durationMs: 6000 });
+      }
+      renderAll({ forceSessions: true, forceTasks: true });
+    } else {
+      showToast(res?.error || "获取授权链接失败，请稍后重试", "err");
+      await pullState(false);
+    }
+  } finally {
+    hub.endPending("auth:start");
+    renderAuthPanel();
+  }
+}
+
+async function submitVisualAuthCode() {
+  const code = String($("inp-auth-code")?.value || "").trim();
+  if (!code) {
+    showToast("请先粘贴 Google 授权页面显示的授权码（通常以 4/ 开头）", "err");
+    $("inp-auth-code")?.focus();
+    return;
+  }
+  if (!hub.beginPending("auth:submit")) return;
+  renderAuthPanel();
+  try {
+    const res = await api.callAction("auth_submit_code", { code });
+    if (res?.state) {
+      hub.receiveServerState(res.state);
+    }
+    if (res?.ok) {
+      if ($("inp-auth-code")) $("inp-auth-code").value = "";
+      hub.state.authPanelOpen = false;
+      const email = res.auth?.email ? ` ${res.auth.email}` : "";
+      const bal = res.state?.usage?.balance;
+      const balTxt = bal !== null && bal !== undefined ? `（余额 ${Number(bal).toFixed(2)} CU）` : "";
+      showToast(`登录成功！已切换到${email || "新账号"}${balTxt}`, "ok", { durationMs: 6000 });
+      renderAll({ forceSessions: true, forceTasks: true, forceSettings: true });
+    } else {
+      showToast(res?.error || "授权码验证失败，请重新生成链接后再试", "err");
+      await pullState(false);
+    }
+  } finally {
+    hub.endPending("auth:submit");
+    renderAuthPanel();
+  }
+}
+
 function renderAll({ forceSessions = false, forceTasks = false, forceSettings = false } = {}) {
   updateChromeStatus();
   syncTabDom({ animate: false });
+  renderAuthPanel();
 
   const data = hub.state.data;
   if (!data) return;
@@ -1687,6 +1926,7 @@ function bindEvents() {
         renderSessions();
         renderTasks();
         renderSettings();
+        renderAuthPanel();
       } else if (hub.state.toast) {
         hideToast();
       }
@@ -1794,6 +2034,158 @@ function bindEvents() {
       hub.endPending("tasks:clear");
       renderTasks();
     }
+  });
+
+  $("btn-account-drawer")?.addEventListener("click", async () => {
+    hub.state.authPanelOpen = !hub.state.authPanelOpen;
+    renderAuthPanel();
+    if (hub.state.authPanelOpen && hub.state.data?.auth?.status === "unknown") {
+      if (hub.beginPending("auth:check")) {
+        renderAuthPanel();
+        try {
+          await api.callAction("auth_status", {});
+          await pullState(false);
+        } finally {
+          hub.endPending("auth:check");
+          renderAuthPanel();
+        }
+      }
+    }
+  });
+
+  $("btn-banner-login")?.addEventListener("click", () => {
+    void startVisualLogin({ switchAccount: false });
+  });
+
+  $("btn-settings-open-auth")?.addEventListener("click", async () => {
+    hub.state.authPanelOpen = true;
+    renderAuthPanel();
+    smoothScrollIntoView($("auth-panel"));
+    if (hub.state.data?.auth?.status === "unknown" && hub.beginPending("auth:check")) {
+      renderAuthPanel();
+      try {
+        await api.callAction("auth_status", {});
+        await pullState(false);
+      } finally {
+        hub.endPending("auth:check");
+        renderAuthPanel();
+      }
+    }
+  });
+
+  $("btn-close-auth-panel")?.addEventListener("click", () => {
+    hub.state.authPanelOpen = false;
+    hub.clearConfirm("auth_switch");
+    hub.clearConfirm("auth_logout");
+    renderAuthPanel();
+  });
+
+  $("btn-auth-check")?.addEventListener("click", async () => {
+    if (!hub.beginPending("auth:check")) return;
+    renderAuthPanel();
+    try {
+      const res = await api.callAction("auth_status", {});
+      await pullState(false);
+      if (res?.auth?.status === "authenticated") {
+        showToast(`已确认登录账号：${res.auth.email || "已登录"}`, "ok");
+      } else {
+        showToast(res?.auth?.error || "当前尚未登录 Google Colab 账号", "warn");
+      }
+    } finally {
+      hub.endPending("auth:check");
+      renderAuthPanel();
+    }
+  });
+
+  $("btn-auth-login")?.addEventListener("click", () => {
+    void startVisualLogin({ switchAccount: false });
+  });
+
+  $("btn-auth-switch")?.addEventListener("click", () => {
+    const activeCount = (hub.state.data?.sessions || []).filter((s) => s.active).length;
+    if (activeCount > 0) {
+      hub.requestConfirm("auth_switch", { kind: "auth_switch" });
+      renderAuthPanel();
+      return;
+    }
+    void startVisualLogin({ switchAccount: true });
+  });
+
+  $("btn-auth-logout")?.addEventListener("click", () => {
+    hub.requestConfirm("auth_logout", { kind: "auth_logout" });
+    renderAuthPanel();
+  });
+
+  $("btn-auth-confirm-cancel")?.addEventListener("click", () => {
+    hub.clearConfirm("auth_switch");
+    hub.clearConfirm("auth_logout");
+    renderAuthPanel();
+  });
+
+  $("btn-auth-confirm-ok")?.addEventListener("click", async () => {
+    if (hub.state.confirmations.has("auth_switch")) {
+      void startVisualLogin({ switchAccount: true });
+      return;
+    }
+    if (hub.state.confirmations.has("auth_logout")) {
+      if (!hub.beginPending("auth:logout")) return;
+      hub.clearConfirm("auth_logout");
+      renderAuthPanel();
+      try {
+        const res = await api.callAction("auth_logout", {});
+        if (res?.state) hub.receiveServerState(res.state);
+        if (res?.ok) {
+          showToast(res.message || "已退出当前 Google 账号", "ok");
+          renderAll({ forceSessions: true, forceTasks: true });
+        } else {
+          showToast(res?.error || "退出登录失败", "err");
+        }
+      } finally {
+        hub.endPending("auth:logout");
+        renderAuthPanel();
+      }
+    }
+  });
+
+  $("btn-auth-open-url")?.addEventListener("click", () => {
+    const url = hub.state.data?.auth?.authUrl;
+    if (!url) return;
+    openExternalUrl(url, "无法自动弹窗，请点右侧「复制授权链接」在浏览器打开");
+    $("inp-auth-code")?.focus();
+  });
+
+  $("btn-auth-copy-url")?.addEventListener("click", async () => {
+    const url = hub.state.data?.auth?.authUrl || "";
+    const ok = await copyTextWithFallback(url);
+    if (ok) {
+      flashCopiedButton($("btn-auth-copy-url"), "已复制链接");
+      showToast("已复制 Google 授权链接，请粘贴到浏览器打开并完成授权", "ok");
+    } else {
+      showToast("自动复制受限，请直接点击「点此打开 Google 授权页」", "warn");
+    }
+  });
+
+  $("btn-auth-retry-url")?.addEventListener("click", () => {
+    void startVisualLogin({ switchAccount: false });
+  });
+
+  $("btn-auth-submit-code")?.addEventListener("click", () => {
+    void submitVisualAuthCode();
+  });
+
+  $("inp-auth-code")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void submitVisualAuthCode();
+    }
+  });
+
+  $("btn-auth-cancel")?.addEventListener("click", async () => {
+    const res = await api.callAction("auth_cancel_login", {});
+    if (res?.state) hub.receiveServerState(res.state);
+    if ($("inp-auth-code")) $("inp-auth-code").value = "";
+    renderAuthPanel();
+    showToast("已取消本次授权登录", "ok");
   });
 
   $("btn-open-web").addEventListener("click", async () => {

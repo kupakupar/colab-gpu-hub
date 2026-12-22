@@ -60,6 +60,7 @@ function buildExecEnv() {
     PATH: nextPath,
     PYTHONUTF8: "1",
     PYTHONIOENCODING: "utf-8",
+    PYTHONUNBUFFERED: "1",
     NO_COLOR: "1",
     TERM: "dumb",
   };
@@ -280,13 +281,280 @@ export function parseSessions(text) {
   return sessions;
 }
 
+export function isAuthRequiredOutput(raw = "") {
+  const text = stripAnsi(raw);
+  return /To authorize colab-cli|Enter the authorization code|No valid default credentials|not authenticated|EOFError:\s*EOF when reading a line|invalid_grant|invalid_token|HTTP\s+401|HTTP\s+403/i.test(text);
+}
+
+export function extractOAuthUrl(raw = "") {
+  const text = stripAnsi(raw);
+  const m = text.match(/https:\/\/accounts\.google\.com\/o\/oauth2\/auth[^\s"'<>]+/i);
+  return m ? m[0].trim() : null;
+}
+
+export function parseWhoami(text = "") {
+  const clean = stripAnsi(text);
+  const provM = clean.match(/Auth provider:\s*(\S+)/i);
+  const emailM = clean.match(/Email:\s*(.+)/i);
+  const expM = clean.match(/Expires in:\s*(\S+)/i);
+  const rawEmail = emailM ? emailM[1].trim() : "";
+  const email = rawEmail && !rawEmail.startsWith("<") ? rawEmail : null;
+  return {
+    provider: provM ? provM[1].trim().toLowerCase() : null,
+    email,
+    expiresIn: expM ? expM[1].trim() : null,
+    raw: clean.trim(),
+  };
+}
+
+export async function getAuthWhoami() {
+  const detected = detectColabBin();
+  if (!detected.found) {
+    return {
+      ok: false,
+      cliMissing: true,
+      authenticated: false,
+      authRequired: true,
+      provider: loadConfig().colabAuth || "oauth2",
+      email: null,
+      expiresIn: null,
+      error: "未检测到 google-colab-cli，请先运行 setup 脚本或 `uv tool install google-colab-cli` 安装",
+    };
+  }
+  const res = await runColab(["whoami"], { timeoutMs: 15000 });
+  const combined = `${res.stdout}\n${res.stderr}`.trim();
+  const parsed = parseWhoami(combined);
+  if (res.ok && (parsed.email || parsed.provider)) {
+    return {
+      ok: true,
+      cliMissing: false,
+      authenticated: true,
+      authRequired: false,
+      provider: parsed.provider || loadConfig().colabAuth || "oauth2",
+      email: parsed.email,
+      expiresIn: parsed.expiresIn,
+      error: null,
+    };
+  }
+  const authReq = isAuthRequiredOutput(combined);
+  return {
+    ok: false,
+    cliMissing: false,
+    authenticated: false,
+    authRequired: authReq,
+    provider: loadConfig().colabAuth || "oauth2",
+    email: null,
+    expiresIn: null,
+    error: authReq ? "当前尚未登录 Google Colab 账号" : summarizeError(combined),
+  };
+}
+
+export async function logoutColab() {
+  const res = await runColab(["logout"], { timeoutMs: 20000 });
+  const combined = `${res.stdout}\n${res.stderr}`.trim();
+  if (res.ok) {
+    return {
+      ok: true,
+      message: /Already logged out/i.test(combined) ? "当前本机已是未登录状态" : "已清除本机 Google Colab 登录凭证",
+      raw: summarizeError(combined),
+    };
+  }
+  return {
+    ok: false,
+    error: summarizeError(combined || "退出登录失败"),
+  };
+}
+
+/**
+ * Launch an interactive `colab usage` process keeping stdin open so the user can
+ * complete Google's remote copy-paste OAuth2 flow visually from the Web/MCP UI.
+ * PKCE state & OS keyring writes remain 100% inside the official `colab` CLI.
+ */
+export function startInteractiveOAuthLogin({ startupTimeoutMs = 20000, sessionTtlMs = 600000 } = {}) {
+  const detected = detectColabBin();
+  if (!detected.found) {
+    return Promise.resolve({
+      ok: false,
+      error: "未检测到 google-colab-cli，请先安装后再进行可视化登录",
+    });
+  }
+
+  const bin = detected.path;
+  const isBatch = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
+  const spawnBin = isBatch ? (process.env.ComSpec || "cmd.exe") : bin;
+  const spawnArgs = isBatch ? ["/d", "/s", "/c", bin, "usage"] : ["usage"];
+
+  return new Promise((resolve) => {
+    const child = spawn(spawnBin, spawnArgs, {
+      env: buildExecEnv(),
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    let exited = false;
+    let exitCode = null;
+    const exitWaiters = [];
+
+    const killTree = () => {
+      if (exited) return;
+      try {
+        if (process.platform === "win32" && child.pid) {
+          spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true });
+        } else {
+          child.kill("SIGKILL");
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    const ttlTimer = setTimeout(() => {
+      killTree();
+    }, sessionTtlMs);
+    if (typeof ttlTimer.unref === "function") ttlTimer.unref();
+
+    const finishStartup = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(startupTimer);
+      if (!result.ok || result.status !== "awaiting_code") {
+        clearTimeout(ttlTimer);
+      }
+      resolve(result);
+    };
+
+    const startupTimer = setTimeout(() => {
+      killTree();
+      finishStartup({
+        ok: false,
+        error: "获取 Google 授权链接超时，请检查本机网络或代理连接后重试",
+      });
+    }, startupTimeoutMs);
+
+    const checkForUrl = () => {
+      if (settled) return;
+      const combined = `${stdout}\n${stderr}`;
+      const authUrl = extractOAuthUrl(combined);
+      if (authUrl) {
+        const cancel = () => {
+          clearTimeout(ttlTimer);
+          killTree();
+        };
+        const submitCode = (rawCode, submitTimeoutMs = 45000) => {
+          const cleanCode = String(rawCode || "").trim().replace(/[\r\n]+/g, "");
+          if (!cleanCode) {
+            return Promise.resolve({ ok: false, error: "授权码不能为空" });
+          }
+          if (exited) {
+            return Promise.resolve({ ok: false, error: "授权会话已结束或过期，请重新生成授权链接" });
+          }
+          return new Promise((resSubmit) => {
+            const subTimer = setTimeout(() => {
+              killTree();
+              resSubmit({ ok: false, error: "提交授权码超时，请检查网络代理后重新获取授权链接" });
+            }, submitTimeoutMs);
+
+            const onExit = (code) => {
+              clearTimeout(subTimer);
+              clearTimeout(ttlTimer);
+              const outAll = stripAnsi(`${stdout}\n${stderr}`);
+              if (code === 0) {
+                resSubmit({
+                  ok: true,
+                  usage: parseUsage(outAll),
+                  raw: summarizeError(outAll),
+                });
+              } else {
+                const detail = summarizeError(stderr || stdout);
+                const badCode = /invalid_grant|malformed|bad request|unauthorized|400/i.test(outAll);
+                resSubmit({
+                  ok: false,
+                  error: badCode
+                    ? "授权码无效或已过期，请点击「重新获取授权链接」后再次粘贴最新授权码"
+                    : `登录验证失败：${detail}`,
+                });
+              }
+            };
+            exitWaiters.push(onExit);
+            try {
+              child.stdin.write(`${cleanCode}\n`, "utf8");
+              child.stdin.end();
+            } catch (err) {
+              clearTimeout(subTimer);
+              killTree();
+              resSubmit({ ok: false, error: `写入授权码失败：${err.message}` });
+            }
+          });
+        };
+
+        finishStartup({
+          ok: true,
+          status: "awaiting_code",
+          authUrl,
+          expiresAt: new Date(Date.now() + sessionTtlMs).toISOString(),
+          submitCode,
+          cancel,
+          isAlive: () => !exited,
+        });
+      }
+    };
+
+    child.stdout.on("data", (d) => {
+      stdout += d.toString("utf8");
+      checkForUrl();
+    });
+    child.stderr.on("data", (d) => {
+      stderr += d.toString("utf8");
+      checkForUrl();
+    });
+    child.on("error", (err) => {
+      stderr += `\nSPAWN_ERROR: ${err.message}`;
+      exited = true;
+      exitCode = -1;
+      clearTimeout(ttlTimer);
+      finishStartup({ ok: false, error: `启动 colab 失败：${err.message}` });
+      while (exitWaiters.length) exitWaiters.shift()(-1);
+    });
+    child.on("close", (code) => {
+      exited = true;
+      exitCode = code ?? -1;
+      clearTimeout(ttlTimer);
+      const combined = `${stdout}\n${stderr}`;
+      if (!settled) {
+        const usage = parseUsage(combined);
+        if (code === 0 && usage.balance !== null) {
+          finishStartup({
+            ok: true,
+            status: "already_authenticated",
+            usage,
+          });
+        } else {
+          finishStartup({
+            ok: false,
+            error: summarizeError(combined || `colab 退出 (code=${exitCode})`),
+          });
+        }
+      }
+      while (exitWaiters.length) exitWaiters.shift()(exitCode);
+    });
+  });
+}
+
 export async function getUsage() {
   const res = await runColab(["usage"], { timeoutMs: 30000 });
-  const parsed = parseUsage(`${res.stdout}\n${res.stderr}`);
+  const combined = `${res.stdout}\n${res.stderr}`;
+  const parsed = parseUsage(combined);
+  const authRequired = !res.ok && isAuthRequiredOutput(combined);
   return {
     ok: res.ok && parsed.balance !== null,
     ...parsed,
-    error: res.ok ? null : summarizeError(res.stderr || res.stdout),
+    authRequired,
+    error: res.ok
+      ? null
+      : (authRequired ? "尚未登录 Google Colab 账号，请在界面中点击「登录 Google 账号」完成授权" : summarizeError(res.stderr || res.stdout)),
   };
 }
 

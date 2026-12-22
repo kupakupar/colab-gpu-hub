@@ -117,6 +117,9 @@ export function createHubStore({ initialHashTab = null } = {}) {
     configRestartRequired: false,
     configRestartFields: [],
 
+    // Visual Google Colab Account & OAuth Wizard state
+    authPanelOpen: false,
+
     // Pending async actions (survives SSE/poll redraws)
     pendingActions: new Map(),     // key -> { label, startedAt }
 

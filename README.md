@@ -25,7 +25,7 @@
   - 统一汇聚 Antigravity、Codex、Claude Code 与本地脚本派发的云端任务；
   - 默认通过纯 HTTP `colab download` 轮询远端 `.log` / `.rc`，绝不与训练进程争抢 Jupyter 内核；
   - 内置「一键复制 AI 接入文案」，无需修改其它 AI 的全局配置文件即可即插即用。
-- **全自动化安装与多途径可填写配置**：支持一键脚本、交互式向导、`--yes` 无人值守模式、`config.json`、`.env`、CLI `config` 子命令与网页端可视化「配置」面板。
+- **全自动化安装、可视化切号与多途径可填写配置**：支持一键脚本、交互式向导、`--yes` 无人值守模式、`config.json`、`.env`、CLI `config` 子命令与网页端可视化「配置」面板；内置 **免命令行 Google Colab 账号登录与一键切号向导**（点击直达浏览器授权页 + 粘贴授权码即自动同步新号余额）。
 
 ---
 
@@ -36,15 +36,9 @@
    ```bash
    # 推荐通过 uv 安装（或 pip install --user google-colab-cli）
    uv tool install google-colab-cli
-
-   # 方式 A（默认 oauth2）：新版本无独立 `colab login` 子命令，
-   # 首次运行任意只读命令（如 colab usage / colab sessions）即会自动唤起浏览器完成 OAuth2 授权并缓存到系统钥匙串：
-   colab usage
-
-   # 常用认证排查与切换账号命令：
-   colab whoami   # 查看当前生效的登录邮箱、scopes 与过期时间
-   colab logout   # 清除本机 OAuth2 缓存凭证（再执行 colab usage 即可切换账号）
    ```
+   - **推荐（免命令行可视化登录 / 切号）**：启动控制台 `http://127.0.0.1:47920`（或打开 Antigravity 侧边面板），点击右上角 **「Google 账号」** → **「获取授权链接并登录」**（或 **「一键切换 Google 账号」**）→ 点开浏览器完成授权 → 粘贴网页显示的授权码提交即可自动同步余额，全程零终端操作。
+   - **命令行方式（可选，`oauth2` 默认模式）**：新版本无独立 `colab login` 子命令，直接运行 `colab usage` 或 `colab sessions` 即可触发授权；`colab whoami` 查当前账号与有效期，`colab logout` 清除本机缓存凭证。
 
    > **无头服务器 / 纯终端 Agent（ADC 模式）**：若无法弹出浏览器，可用 `gcloud` 签发 Application Default Credentials，并在配置里将 `colabAuth`（或环境变量 `COLAB_HUB_COLAB_AUTH`）设为 `adc`：
    > ```bash

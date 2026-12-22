@@ -8,6 +8,10 @@ const ACTION_TIMEOUTS = {
   dispatch_task: 45000,
   poll_task: 35000,
   reload_daemon: 20000,
+  auth_status: 20000,
+  auth_logout: 25000,
+  auth_start_login: 35000,
+  auth_submit_code: 55000,
   default: 25000,
 };
 
