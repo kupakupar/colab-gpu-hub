@@ -183,7 +183,7 @@
         <div class="section-head">
           <div>
             <h2>选择目标显卡</h2>
-            <p class="muted">按点击顺序自动排队，抢到后自动探测真实硬件配置。</p>
+            <p class="muted">按点击顺序秒级顺位尝试（多选 = 无库存自动秒切备选卡；单选 = 死磕该卡），抢到后自动探测实机配置。</p>
           </div>
           <div class="filter-group" id="catalog-filters" role="group" aria-label="按显卡分类筛选">
             <button type="button" class="chip active" data-filter="all">全部</button>
@@ -202,6 +202,13 @@
           </div>
 
           <div class="queue-bar" id="queue-chips" aria-label="当前抢占优先级队列"></div>
+
+          <div class="preset-bar" id="snipe-paces" role="group" aria-label="抢卡速度节奏">
+            <span class="muted">抢卡节奏：</span>
+            <button type="button" class="chip" data-pace="turbo">极速抢卡 · 3s</button>
+            <button type="button" class="chip active" data-pace="balanced">均衡推荐 · 8s</button>
+            <button type="button" class="chip" data-pace="gentle">温和守候 · 20s</button>
+          </div>
 
           <div class="preset-bar" id="snipe-presets" role="group" aria-label="常用锁卡策略预设">
             <span class="muted">安全阀预设：</span>
@@ -231,19 +238,19 @@
           </div>
 
           <details id="snipe-advanced" class="inline-advanced">
-            <summary id="snipe-advanced-summary">高级抢卡参数（会话名：gpu-hub-1 · 间隔 25 秒 · 最多 30 轮）</summary>
+            <summary id="snipe-advanced-summary">高级抢卡参数（会话名：gpu-hub-1 · 间隔 8 秒 · 最多 40 轮）</summary>
             <div class="form-grid form-grid-spaced">
               <label class="field">
                 <span>会话名称（留空自动分配空闲名）</span>
                 <input id="inp-session" type="text" value="gpu-hub-1" placeholder="留空自动分配 gpu-hub-N" />
               </label>
               <label class="field">
-                <span>轮询间隔（秒，5–600）</span>
-                <input id="inp-interval" type="number" min="5" max="600" value="25" />
+                <span>轮询间隔（秒，2–600）</span>
+                <input id="inp-interval" type="number" min="2" max="600" value="8" />
               </label>
               <label class="field">
                 <span>最大轮次（1–500）</span>
-                <input id="inp-rounds" type="number" min="1" max="500" value="30" />
+                <input id="inp-rounds" type="number" min="1" max="500" value="40" />
               </label>
             </div>
             <div class="control-footer control-footer-tight">
@@ -496,12 +503,12 @@
               <input id="cfg-session-prefix" type="text" placeholder="gpu-hub" />
             </label>
             <label class="field">
-              <span>默认轮询间隔（秒，5–600）</span>
-              <input id="cfg-snipe-interval" type="number" min="5" max="600" value="25" />
+              <span>默认轮询间隔（秒，2–600）</span>
+              <input id="cfg-snipe-interval" type="number" min="2" max="600" value="8" />
             </label>
             <label class="field">
               <span>默认最大轮次（1–500）</span>
-              <input id="cfg-snipe-rounds" type="number" min="1" max="500" value="30" />
+              <input id="cfg-snipe-rounds" type="number" min="1" max="500" value="40" />
             </label>
             <label class="field">
               <span>默认最长锁卡（小时，0=不限）</span>

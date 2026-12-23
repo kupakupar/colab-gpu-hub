@@ -1,4 +1,4 @@
-import { SNIPE_PRESETS } from "../lib/copy.js";
+import { SNIPE_PACES, SNIPE_PRESETS } from "../lib/copy.js";
 
 export const VALID_TABS = new Set(["snipe", "sessions", "tasks", "connect", "settings"]);
 
@@ -36,9 +36,9 @@ export function getTaskSourceFilters(tasks = []) {
 export function clampSnipeInput({ intervalSec, maxRounds, maxHours, maxCu }) {
   const notices = [];
   let interval = Number(intervalSec);
-  if (!Number.isFinite(interval) || interval < 5) {
-    interval = 5;
-    notices.push("轮询间隔已自动校正为最低 5 秒");
+  if (!Number.isFinite(interval) || interval < 2) {
+    interval = 2;
+    notices.push("轮询间隔已自动校正为最低 2 秒");
   } else if (interval > 600) {
     interval = 600;
     notices.push("轮询间隔已自动校正为上限 600 秒");
@@ -90,11 +90,12 @@ export function createHubStore({ initialHashTab = null } = {}) {
     queueTouched: false,
     sessionNameTouched: false,
     snipePresetId: "standard",
+    snipePaceId: "balanced",
     snipeAutoLock: true,
     snipeMaxHours: 8,
     snipeMaxCu: 120,
-    snipeIntervalSec: 25,
-    snipeMaxRounds: 30,
+    snipeIntervalSec: 8,
+    snipeMaxRounds: 40,
     snipeAdvancedOpen: false,
 
     // Sessions UI state
@@ -214,6 +215,22 @@ export function createHubStore({ initialHashTab = null } = {}) {
     return store.snipePresetId;
   }
 
+  function applySnipePace(paceId) {
+    const pace = SNIPE_PACES.find((p) => p.id === paceId);
+    if (!pace) return null;
+    store.snipePaceId = pace.id;
+    store.snipeIntervalSec = pace.intervalSec;
+    store.snipeMaxRounds = pace.maxRounds;
+    return pace;
+  }
+
+  function detectMatchingPace(intervalSec) {
+    const iv = Number(intervalSec);
+    const match = SNIPE_PACES.find((p) => p.intervalSec === iv);
+    store.snipePaceId = match ? match.id : "custom";
+    return store.snipePaceId;
+  }
+
   function beginPending(key, label = "处理中...") {
     if (store.pendingActions.has(key)) return false;
     store.pendingActions.set(key, { label, startedAt: Date.now() });
@@ -284,6 +301,8 @@ export function createHubStore({ initialHashTab = null } = {}) {
     moveQueueItem,
     applySnipePreset,
     detectMatchingPreset,
+    applySnipePace,
+    detectMatchingPace,
     beginPending,
     endPending,
     isPending,

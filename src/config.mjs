@@ -54,8 +54,8 @@ export function getDefaultConfig() {
     defaultQueue: ["G4", "H100", "A100_HM"],
     defaultSessionPrefix: "gpu-hub",
     sniper: {
-      intervalSec: 25,
-      maxRounds: 30,
+      intervalSec: 8,
+      maxRounds: 40,
       autoLock: true,
       lockMaxHours: 8,
       lockMaxCu: 120,
@@ -227,7 +227,7 @@ export function normalizeConfig(raw = {}) {
     defaultQueue: normalizeQueue(merged.defaultQueue, def.defaultQueue),
     defaultSessionPrefix: sanitizePrefix(merged.defaultSessionPrefix, def.defaultSessionPrefix),
     sniper: {
-      intervalSec: clampNum(merged.sniper?.intervalSec, 5, 600, def.sniper.intervalSec, { roundInt: true }),
+      intervalSec: clampNum(merged.sniper?.intervalSec, 2, 600, def.sniper.intervalSec, { roundInt: true }),
       maxRounds: clampNum(merged.sniper?.maxRounds, 1, 500, def.sniper.maxRounds, { roundInt: true }),
       autoLock: parseBool(merged.sniper?.autoLock, def.sniper.autoLock),
       lockMaxHours: clampNum(merged.sniper?.lockMaxHours, 0, 72, def.sniper.lockMaxHours, { roundDec: 1 }),

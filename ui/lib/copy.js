@@ -5,6 +5,12 @@ export const SNIPE_PRESETS = [
   { id: "unlimited", label: "不设上限", desc: "手动停机", maxHours: 0, maxCu: 0 },
 ];
 
+export const SNIPE_PACES = [
+  { id: "turbo", label: "极速抢卡", desc: "3s · 秒切备选", intervalSec: 3, maxRounds: 60 },
+  { id: "balanced", label: "均衡推荐", desc: "8s · 快速降级", intervalSec: 8, maxRounds: 40 },
+  { id: "gentle", label: "温和守候", desc: "20s · 低频轮询", intervalSec: 20, maxRounds: 30 },
+];
+
 export function esc(s) {
   return String(s ?? "")
     .replace(/&/g, "&amp;")

@@ -253,7 +253,7 @@ async function main() {
   colab-hub health | reload | web
   colab-hub config [show | path | set <key> <value> | reset]
   colab-hub probe <session>
-  colab-hub snipe --queue G4,H100,A100_HM [--session gpu-hub-2] [--interval 25] [--rounds 30] [--max-hours 8] [--max-cu 120] [--source-ai Codex]
+  colab-hub snipe --queue G4,H100,A100_HM [--session gpu-hub-2] [--interval 8] [--rounds 40] [--max-hours 8] [--max-cu 120] [--source-ai Codex]
   colab-hub stop-snipe
   colab-hub lock <session> [--max-hours 23] [--max-cu 120] [--auto-regrab] [--auto-relay] [--relay-lead 1.5] [--source-ai Codex]
   colab-hub update-lock <session> [--extend-hours 4] [--max-hours 23] [--max-cu 400] [--heartbeat 120] [--auto-relay|--no-auto-relay] [--relay-lead 1.5]

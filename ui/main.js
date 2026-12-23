@@ -260,12 +260,19 @@ function updateSnipeFormSummary() {
     chip.disabled = !autoLock;
   });
 
+  const intervalVal = Number($("inp-interval")?.value || 8);
+  const roundsVal = Number($("inp-rounds")?.value || 40);
+  s.snipeIntervalSec = intervalVal;
+  s.snipeMaxRounds = roundsVal;
+  const activePace = hub.detectMatchingPace(intervalVal);
+  document.querySelectorAll("#snipe-paces .chip").forEach((chip) => {
+    chip.classList.toggle("active", chip.dataset.pace === activePace);
+  });
+
   const advSum = $("snipe-advanced-summary");
   if (advSum) {
     const sessName = $("inp-session")?.value.trim() || data?.suggestedSessionName || "gpu-hub-1";
-    const interval = $("inp-interval")?.value || 25;
-    const rounds = $("inp-rounds")?.value || 30;
-    advSum.textContent = `高级抢卡参数（会话名：${sessName} · 间隔 ${interval} 秒 · 最多 ${rounds} 轮）`;
+    advSum.textContent = `高级抢卡参数（会话名：${sessName} · 间隔 ${intervalVal} 秒 · 最多 ${roundsVal} 轮）`;
   }
 
   const budgetEl = $("snipe-budget-preview");
@@ -313,10 +320,10 @@ function applyConfigDefaultsToForms(cfg, { force = false } = {}) {
   hub.state.snipeDefaultsApplied = true;
 
   if ($("inp-interval") && (force || document.activeElement !== $("inp-interval"))) {
-    $("inp-interval").value = String(cfg.sniper?.intervalSec ?? 25);
+    $("inp-interval").value = String(cfg.sniper?.intervalSec ?? 8);
   }
   if ($("inp-rounds") && (force || document.activeElement !== $("inp-rounds"))) {
-    $("inp-rounds").value = String(cfg.sniper?.maxRounds ?? 30);
+    $("inp-rounds").value = String(cfg.sniper?.maxRounds ?? 40);
   }
   if ($("inp-max-hours") && (force || document.activeElement !== $("inp-max-hours"))) {
     $("inp-max-hours").value = String(cfg.sniper?.lockMaxHours ?? 8);
@@ -421,8 +428,8 @@ function renderSettings({ force = false } = {}) {
   setVal("cfg-plugin-dir", cfg.pluginDir || "");
   setVal("cfg-queue", Array.isArray(cfg.defaultQueue) ? cfg.defaultQueue.join(",") : "G4,H100,A100_HM");
   setVal("cfg-session-prefix", cfg.defaultSessionPrefix || "gpu-hub");
-  setVal("cfg-snipe-interval", cfg.sniper?.intervalSec ?? 25);
-  setVal("cfg-snipe-rounds", cfg.sniper?.maxRounds ?? 30);
+  setVal("cfg-snipe-interval", cfg.sniper?.intervalSec ?? 8);
+  setVal("cfg-snipe-rounds", cfg.sniper?.maxRounds ?? 40);
   setVal("cfg-lock-hours", cfg.sniper?.lockMaxHours ?? 8);
   setVal("cfg-lock-cu", cfg.sniper?.lockMaxCu ?? 120);
   setVal("cfg-heartbeat-sec", cfg.lock?.heartbeatIntervalSec ?? 120);
@@ -453,8 +460,8 @@ function readSettingsFormPayload() {
     defaultQueue: queueArr.length ? queueArr : ["G4", "H100", "A100_HM"],
     defaultSessionPrefix: $("cfg-session-prefix")?.value.trim() || "gpu-hub",
     sniper: {
-      intervalSec: Number($("cfg-snipe-interval")?.value || 25),
-      maxRounds: Number($("cfg-snipe-rounds")?.value || 30),
+      intervalSec: Number($("cfg-snipe-interval")?.value || 8),
+      maxRounds: Number($("cfg-snipe-rounds")?.value || 40),
       autoLock: Boolean($("cfg-auto-lock")?.checked),
       lockMaxHours: Number($("cfg-lock-hours")?.value || 0),
       lockMaxCu: Number($("cfg-lock-cu")?.value || 0),
@@ -1947,6 +1954,16 @@ function bindEvents() {
       hub.state.catalogFilter = c.dataset.filter;
       document.querySelectorAll("#catalog-filters .chip").forEach((x) => x.classList.toggle("active", x === c));
       renderCatalog();
+    });
+  });
+
+  document.querySelectorAll("#snipe-paces .chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const pace = hub.applySnipePace(chip.dataset.pace);
+      if (!pace) return;
+      if ($("inp-interval")) $("inp-interval").value = String(pace.intervalSec);
+      if ($("inp-rounds")) $("inp-rounds").value = String(pace.maxRounds);
+      updateSnipeFormSummary();
     });
   });
 

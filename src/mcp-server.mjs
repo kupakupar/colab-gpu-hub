@@ -249,8 +249,8 @@ server.registerTool(
     inputSchema: {
       queue: z.array(z.string()).min(1).describe("按优先级排序的卡种 ID 列表，例如 ['G4', 'H100', 'A100_HM']"),
       sessionName: z.string().optional().describe("Colab 会话名（不填则自动分配下一个空闲 gpu-hub-N）"),
-      intervalSec: z.number().optional().describe("每轮失败重试间隔秒数，默认 25"),
-      maxRounds: z.number().optional().describe("最大重试轮次，默认 30"),
+      intervalSec: z.number().optional().describe("每轮失败重试间隔秒数（2–600），默认 8"),
+      maxRounds: z.number().optional().describe("最大重试轮次（1–500），默认 40"),
       autoLock: z.boolean().optional().describe("抢到后是否自动锁卡保活，默认 true"),
       lockMaxHours: z.number().optional().describe("锁卡最长小时安全阀（0 表示不限），默认 8"),
       lockMaxCu: z.number().optional().describe("单卡最多消耗 CU 安全阀（0 表示不限），默认 120"),

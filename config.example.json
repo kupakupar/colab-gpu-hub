@@ -15,8 +15,8 @@
   ],
   "defaultSessionPrefix": "gpu-hub",
   "sniper": {
-    "intervalSec": 25,
-    "maxRounds": 30,
+    "intervalSec": 8,
+    "maxRounds": 40,
     "autoLock": true,
     "lockMaxHours": 8,
     "lockMaxCu": 120

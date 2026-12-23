@@ -38,8 +38,8 @@ const HELP_TEXT = `Colab GPU Hub 全自动化安装与配置向导
   --theme <auto|light|dark>   界面主题（默认 auto）
   --queue <ids>               默认抢卡优先级队列（如 G4,H100,A100_HM）
   --session-prefix <prefix>   默认会话名前缀（默认 gpu-hub）
-  --interval <sec>            默认抢卡轮询间隔秒数（5–600，默认 25）
-  --rounds <num>              默认最大抢卡轮次（1–500，默认 30）
+  --interval <sec>            默认抢卡轮询间隔秒数（2–600，默认 8）
+  --rounds <num>              默认最大抢卡轮次（1–500，默认 40）
   --max-hours <hours>         默认最长锁卡小时（0=不限，默认 8）
   --max-cu <cu>               默认单卡 CU 安全阀（0=不限，默认 120）
   --heartbeat <sec>           默认保活心跳周期秒数（30–3600，默认 120）

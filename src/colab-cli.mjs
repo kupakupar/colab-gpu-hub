@@ -49,7 +49,7 @@ export function resolveColabBin() {
   return detectColabBin().path;
 }
 
-function buildExecEnv() {
+function buildExecEnv(extraEnv = null) {
   const home = os.homedir();
   const localBin = path.join(home, ".local", "bin");
   const curPath = process.env.PATH || process.env.Path || "";
@@ -63,6 +63,7 @@ function buildExecEnv() {
     PYTHONUNBUFFERED: "1",
     NO_COLOR: "1",
     TERM: "dumb",
+    ...(extraEnv || {}),
   };
 }
 
@@ -113,7 +114,7 @@ export function summarizeError(raw = "", maxLen = 220) {
   return `${out.slice(0, Math.max(16, maxLen - 3))}...`;
 }
 
-export function runColab(args, { stdin = null, timeoutMs = 60000, signal = null } = {}) {
+export function runColab(args, { stdin = null, timeoutMs = 60000, signal = null, extraEnv = null } = {}) {
   const bin = resolveColabBin();
   const authMode = loadConfig().colabAuth;
   const fullArgs = authMode === "adc" && !args.some((a) => a === "--auth" || a.startsWith("--auth="))
@@ -125,7 +126,7 @@ export function runColab(args, { stdin = null, timeoutMs = 60000, signal = null 
 
   return new Promise((resolve) => {
     const child = spawn(spawnBin, spawnArgs, {
-      env: buildExecEnv(),
+      env: buildExecEnv(extraEnv),
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -580,11 +581,14 @@ export async function listSessions() {
 
 export function classifyAllocateError(output) {
   const text = stripAnsi(output);
-  if (/HTTP 503|capacity.*unavailable|temporarily unavailable|AllAcceleratorsUnavailable/i.test(text)) {
-    return { kind: "capacity_503", retryable: true, summary: "HTTP 503 暂无可用库存" };
+  if (/HTTP 50[234]|capacity.*unavailable|temporarily unavailable|AllAcceleratorsUnavailable/i.test(text)) {
+    return { kind: "capacity_503", retryable: true, summary: "暂无可用库存 (HTTP 503)" };
   }
   if (/HTTP 429|rate limit|too many requests/i.test(text)) {
     return { kind: "rate_limit_429", retryable: true, summary: "HTTP 429 触发限流，已自动退避重试" };
+  }
+  if (/ReadTimeout|timed?\s*out/i.test(text)) {
+    return { kind: "timeout", retryable: true, maybeAllocated: true, summary: "分配请求超时，将核对在线会话后快速继续" };
   }
   if (/precondition failed|allocation refused|too many active sessions/i.test(text)) {
     return { kind: "capacity_precondition", retryable: true, summary: "并发会话或临时配额受限，将自动重试" };
@@ -605,16 +609,36 @@ export function classifyAllocateError(output) {
   };
 }
 
-export async function allocateSession({ sessionName, cardSpec, signal = null }) {
+export async function allocateSession({ sessionName, cardSpec, signal = null, requestTimeoutSec = 35, timeoutMs = 45000 }) {
   const args = ["new", "-s", sessionName, cardSpec.flag, cardSpec.value];
   if (cardSpec.highMem) args.push("--high-mem");
-  const res = await runColab(args, { timeoutMs: 260000, signal });
+  // Disable google-colab-cli's built-in 3x exponential sleep (10s+20s+40s = 70s+) so our
+  // multi-card sniper loop handles instant card fallback & 429-only backoff directly.
+  const res = await runColab(args, {
+    timeoutMs,
+    signal,
+    extraEnv: {
+      COLAB_CLI_ASSIGN_RETRIES: "0",
+      COLAB_CLI_RETRY_BACKOFF: "0",
+      COLAB_CLI_REQUEST_TIMEOUT: String(requestTimeoutSec),
+    },
+  });
   const combined = `${res.stdout}\n${res.stderr}`.trim();
   if (res.aborted) {
     return { ok: false, kind: "aborted", retryable: false, summary: "用户手动取消抢卡", raw: summarizeError(combined) };
   }
   if (res.ok) {
     return { ok: true, kind: "ready", summary: "分配成功", raw: summarizeError(combined) };
+  }
+  if (res.timedOut) {
+    return {
+      ok: false,
+      kind: "timeout",
+      retryable: true,
+      maybeAllocated: true,
+      summary: `分配等待超过 ${Math.round(timeoutMs / 1000)}s 超时，将核对是否已分配并秒切下一档`,
+      raw: summarizeError(combined),
+    };
   }
   const cls = classifyAllocateError(combined);
   return { ok: false, ...cls, raw: summarizeError(combined) };

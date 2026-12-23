@@ -146,7 +146,14 @@ function optVal(flag) {
   return i >= 0 ? args[i + 1] : null;
 }
 
-fs.appendFileSync(callsFile, JSON.stringify({ cmd, args, ts: Date.now() }) + "\\n", "utf8");
+fs.appendFileSync(callsFile, JSON.stringify({
+  cmd,
+  args,
+  ts: Date.now(),
+  assignRetries: process.env.COLAB_CLI_ASSIGN_RETRIES ?? null,
+  retryBackoff: process.env.COLAB_CLI_RETRY_BACKOFF ?? null,
+  reqTimeout: process.env.COLAB_CLI_REQUEST_TIMEOUT ?? null,
+}) + "\\n", "utf8");
 const st = load();
 
 if (cmd === "logout") {
@@ -421,6 +428,7 @@ test("2. 构建产物完整性与前端无 window.confirm 约束检查", () => {
       html.includes('id="auth-panel"') && html.includes('id="btn-account-drawer"') && html.includes('id="inp-auth-code"'),
       `dist/${htmlFile} missing visual account login wizard`
     );
+    assert.ok(html.includes('id="snipe-paces"'), `dist/${htmlFile} missing fast snipe pace presets`);
   }
 
   for (const relJs of [
@@ -531,11 +539,17 @@ test("2.5 前端体验状态机、统一文案、动态筛选与请求超时兜�
   assert.equal(hub.state.confirmations.size, 0);
   assert.equal(hub.state.openLockEditors.size, 0);
 
-  // Sniper presets, clamping & budget estimation
+  // Sniper presets, pace presets, clamping & budget estimation
   const clamped = clampSnipeInput({ intervalSec: 1, maxRounds: 999, maxHours: 8, maxCu: 120 });
-  assert.equal(clamped.intervalSec, 5);
+  assert.equal(clamped.intervalSec, 2);
   assert.equal(clamped.maxRounds, 500);
   assert.equal(clamped.notices.length, 2);
+
+  const turboPace = hub.applySnipePace("turbo");
+  assert.equal(turboPace.intervalSec, 3);
+  assert.equal(hub.detectMatchingPace(3), "turbo");
+  assert.equal(hub.detectMatchingPace(8), "balanced");
+  assert.equal(hub.detectMatchingPace(13), "custom");
 
   const budget = estimateSnipeBudget([{ id: "G4", shortName: "G4 · RTX PRO 6000", cuEstimate: 12.35 }], ["G4"], {
     autoLock: true,
@@ -907,6 +921,13 @@ test("3. 守护进程全链路 E2E（零算力 Mock：瘦身、扁平协议、�
   assert.equal(sniped.session.locked, true);
   assert.equal(sniped.session.lockInfo.maxHours, 6);
   assert.ok(sniped.sniper.logs.some((l) => /429|限流/.test(l.msg)), "sniper logs should record 429 on G4");
+  const newCalls = mock.readCalls().filter((c) => c.cmd === "new");
+  assert.ok(newCalls.length >= 2, "expected at least 2 colab new calls during fallback");
+  for (const nc of newCalls) {
+    assert.equal(nc.assignRetries, "0", "colab new must disable built-in 70s retry loop (COLAB_CLI_ASSIGN_RETRIES=0)");
+    assert.equal(nc.retryBackoff, "0", "colab new must disable built-in backoff (COLAB_CLI_RETRY_BACKOFF=0)");
+    assert.ok(Number(nc.reqTimeout) > 0 && Number(nc.reqTimeout) <= 60, `colab new must bound HTTP read timeout, got ${nc.reqTimeout}`);
+  }
 
   // F2. Verify built Web UI serves on GET / and portable dist/colab-hub.cmd works against daemon
   const htmlRes = await fetch(`${baseUrl}/`);
@@ -1178,7 +1199,7 @@ test("5. 统一可填写配置层、守护进程配置热更新、全自动 setu
   assert.equal(norm.colabAuth, "oauth2");
   assert.equal(normalizeConfig({ colabAuth: "ADC" }).colabAuth, "adc");
   assert.deepEqual(norm.defaultQueue, ["L4", "G4"]);
-  assert.equal(norm.sniper.intervalSec, 5);
+  assert.equal(norm.sniper.intervalSec, 2);
   assert.equal(norm.sniper.maxRounds, 500);
   assert.equal(norm.lock.relayLeadHours, 6);
   assert.equal(norm.theme, "auto");

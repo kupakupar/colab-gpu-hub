@@ -107,8 +107,8 @@ function defaultState() {
       jobId: null,
       sessionName: `${runtimeConfig.defaultSessionPrefix || "gpu-hub"}-1`,
       queue: [...(runtimeConfig.defaultQueue || ["G4", "H100", "A100_HM"])],
-      intervalSec: runtimeConfig.sniper?.intervalSec ?? 25,
-      maxRounds: runtimeConfig.sniper?.maxRounds ?? 30,
+      intervalSec: runtimeConfig.sniper?.intervalSec ?? 8,
+      maxRounds: runtimeConfig.sniper?.maxRounds ?? 40,
       round: 0,
       currentCardId: null,
       autoLock: runtimeConfig.sniper?.autoLock ?? true,
@@ -1029,7 +1029,7 @@ async function startSnipe(params) {
     return { ok: false, statusCode: 400, error: `未提供有效卡种，可选：${Object.keys(CATALOG_BY_ID).join(", ")}` };
   }
 
-  const intervalSec = Math.max(5, Math.min(600, finiteNum(params.intervalSec, runtimeConfig.sniper.intervalSec)));
+  const intervalSec = Math.max(2, Math.min(600, finiteNum(params.intervalSec, runtimeConfig.sniper.intervalSec)));
   const maxRounds = Math.max(1, Math.min(500, finiteNum(params.maxRounds, runtimeConfig.sniper.maxRounds)));
   const autoLock = params.autoLock !== undefined ? Boolean(params.autoLock) : Boolean(runtimeConfig.sniper.autoLock);
   const lockMaxHours = Math.max(0, finiteNum(params.lockMaxHours, runtimeConfig.sniper.lockMaxHours));
@@ -1093,9 +1093,20 @@ async function startSnipe(params) {
           addSniperLog("info", `第 ${round}/${maxRounds} 轮 · 尝试申请 ${spec.shortName}${spec.highMem ? " (--high-mem)" : ""}...`);
           broadcast();
 
-          const res = await allocateSession({ sessionName, cardSpec: spec, signal });
+          const attemptStartMs = Date.now();
+          let res = await allocateSession({ sessionName, cardSpec: spec, signal });
+          const elapsedSec = ((Date.now() - attemptStartMs) / 1000).toFixed(1);
+
+          // Reconcile timeout edge case: verify whether backend actually provisioned the session
+          if (!res.ok && res.maybeAllocated && !signal.aborted) {
+            const check = await listSessions();
+            if (check.ok && check.sessions.some((x) => x.name === sessionName)) {
+              res = { ok: true, kind: "ready", summary: "超时复核确认已分配成功" };
+            }
+          }
+
           if (res.ok) {
-            addSniperLog("success", `成功抢到 ${spec.shortName}！正在核验实机硬件与费率...`);
+            addSniperLog("success", `成功抢到 ${spec.shortName}（耗时 ${elapsedSec}s）！正在核验实机硬件与费率...`);
             state.sniper.result = `已成功抢到 ${spec.shortName} (${sessionName})`;
             state.sniper.running = false;
             state.sniper.finishedAt = nowIso();
@@ -1172,16 +1183,18 @@ async function startSnipe(params) {
           if (res.kind === "rate_limit_429") {
             sawRateLimit = true;
           }
-          addSniperLog("warn", `第 ${round} 轮 ${spec.shortName} 未分配：${res.summary}`);
+          addSniperLog("warn", `第 ${round} 轮 ${spec.shortName} 未分配（${elapsedSec}s）：${res.summary}`);
           broadcast();
           if (idx < activeQueue.length - 1 && !signal.aborted) {
-            await sleepInterruptible(2000, signal);
+            await sleepInterruptible(300, signal);
           }
         }
         if (signal.aborted) break;
         if (round < maxRounds && activeQueue.length > 0) {
           backoffMult = sawRateLimit ? Math.min(4, backoffMult * 2) : 1;
-          const waitSec = Math.min(180, Math.round(intervalSec * backoffMult));
+          const waitSec = sawRateLimit
+            ? Math.min(180, Math.round(Math.max(intervalSec, 8) * backoffMult))
+            : Math.min(180, Math.round(intervalSec));
           addSniperLog(
             sawRateLimit ? "warn" : "info",
             sawRateLimit
@@ -1479,8 +1492,8 @@ async function relaySession(params) {
   const snipeRes = await startSnipe({
     queue,
     sessionName: targetSessionName,
-    intervalSec: params.intervalSec ?? 25,
-    maxRounds: params.maxRounds ?? 40,
+    intervalSec: params.intervalSec ?? runtimeConfig.sniper.intervalSec ?? 8,
+    maxRounds: params.maxRounds ?? Math.max(40, runtimeConfig.sniper.maxRounds ?? 40),
     autoLock: true,
     lockMaxHours,
     lockMaxCu,

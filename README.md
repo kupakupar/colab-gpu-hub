@@ -121,8 +121,8 @@ npm run setup -- --help
 | `supervisorIntervalMs` | `COLAB_HUB_SUPERVISOR_MS` | `30000` | 守护进程后台巡检间隔（毫秒，最小 `2000`） |
 | `defaultQueue` | `COLAB_HUB_DEFAULT_QUEUE` | `["G4","H100","A100_HM"]` | 默认抢卡优先级队列 |
 | `defaultSessionPrefix` | `COLAB_HUB_SESSION_PREFIX` | `gpu-hub` | 自动分配新会话名的前缀（如 `gpu-hub-1`） |
-| `sniper.intervalSec` | `COLAB_HUB_SNIPE_INTERVAL_SEC` | `25` | 默认抢卡失败重试间隔（秒，5–600） |
-| `sniper.maxRounds` | `COLAB_HUB_SNIPE_MAX_ROUNDS` | `30` | 默认最大抢卡轮次（1–500） |
+| `sniper.intervalSec` | `COLAB_HUB_SNIPE_INTERVAL_SEC` | `8` | 默认抢卡失败重试间隔（秒，2–600；已自动禁用底层 70s 盲等重试） |
+| `sniper.maxRounds` | `COLAB_HUB_SNIPE_MAX_ROUNDS` | `40` | 默认最大抢卡轮次（1–500） |
 | `sniper.autoLock` | `COLAB_HUB_AUTO_LOCK` | `true` | 抢到显卡后是否默认自动开启锁卡保活 |
 | `sniper.lockMaxHours` | `COLAB_HUB_DEFAULT_MAX_HOURS` | `8` | 默认最长锁卡时长安全阀（小时，`0` = 不限） |
 | `sniper.lockMaxCu` | `COLAB_HUB_DEFAULT_MAX_CU` | `120` | 默认单卡 CU 预算安全阀（`0` = 不限） |
